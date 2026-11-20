@@ -1,7 +1,7 @@
 # BLACKSITE: VECTOR · Resumen de desarrollo
 
 > Resumen vivo para retomar el trabajo sin releer las conversaciones. Se actualiza al terminar cada trabajo.
-> **Última actualización:** 9 de noviembre de 2026 · **Versión publicada:** 6.3.3
+> **Última actualización:** 9 de noviembre de 2026 · **Versión publicada:** 6.4.0
 
 ## Enlaces
 
@@ -35,6 +35,8 @@ Mapas con 3 puntos: `routes`, `threatsDef`/`threatsAtk` por punto en los datos d
 - **Turno de la bomba (v5.11.0):** se reparte entre todos los terroristas (jugador incluido) en turno barajado sin repetir hasta que la han llevado todos. Aviso al empezar la ronda.
 - **Portador de la bomba (v5.19.0):** va directo a plantar disparando sin pararse (estado RUSH en `bot.js`, función `carrierGo`); el equipo sale con él. Planta en su punto o, si no lo alcanza en 2 s dentro del sitio, donde esté (un punto del sitio A de SECTOR-17 está elevado). Sigue siendo mortal.
 - **Tienda por equipo (v5.5.0):** cada equipo solo ve lo que puede comprar.
+- **Fuego amigo (v6.4.0):** solo el jugador hiere a sus compañeros (`shielded(c, e)` en `game.js`, usado en balas, cuchillo y explosiones); matar a un compañero: sin dinero ni baja, −1 punto.
+- **10 contra 10 (v6.4.0):** solo en RAILYARD-12 (`maxTeam: 10` en sus datos; el menú muestra el botón solo en ese mapa).
 - **Radar (v6.3.0):** aliados en cian (#38d8ff) y enemigos en rojo, sea cual sea el equipo; la bomba con su propio símbolo (bomba con mecha) dibujada encima de todo, con anillo rojo que late si está plantada (`drawRadar` en `hud.js`).
 - **Espectador (v5.7.0):** al morir se ve a todos los vivos, primero compañeros y luego enemigos.
 
@@ -98,6 +100,8 @@ Plantar y desactivar (v5.12.0): postura nueva para todos (agachado, inclinado, m
 **Token de GitHub:** está en los transcripts de `/mnt/transcripts`. Debe revocarse y nunca escribirse en el repositorio.
 
 ## Lecciones aprendidas
+
+- **Publicar en cuanto un trabajo está probado:** el 10 contra 10 se perdió una vez porque el espacio de trabajo se reinició antes de subirlo.
 
 - **En el entorno de pruebas el juego va a pocos fotogramas por segundo**: el tiempo de juego avanza más despacio que el real, así que las capturas por tiempo real no reflejan el momento de la animación. Para revisar una animación, colocarla en instantes concretos (ver `test/reloadseek.py`).
 

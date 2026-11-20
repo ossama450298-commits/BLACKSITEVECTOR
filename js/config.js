@@ -6,7 +6,7 @@
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.3.3';
+BV.VERSION = '6.4.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -219,6 +219,6 @@ BV.saveSettings = function () {
 
 /* Bot call-signs (original) */
 BV.BOT_NAMES = {
-  VANGUARD: ['Harlow', 'Brennan', 'Okafor', 'Lindqvist', 'Marek', 'Sato', 'Delacroix'],
-  RAVEN:    ['Kite', 'Ash', 'Moth', 'Grit', 'Wick', 'Sable', 'Rook']
+  VANGUARD: ['Harlow', 'Brennan', 'Okafor', 'Lindqvist', 'Marek', 'Sato', 'Delacroix', 'Ferreira', 'Novak', 'Quinn'],
+  RAVEN:    ['Kite', 'Ash', 'Moth', 'Grit', 'Wick', 'Sable', 'Rook', 'Flint', 'Crow', 'Vex']
 };

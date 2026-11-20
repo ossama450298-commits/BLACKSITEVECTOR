@@ -154,7 +154,7 @@ BV.Game = class {
       for (let i = 0; i < 6; i++) this.addEnt(new BV.Bot('Target-' + (i + 1), foe, this));
       p.money = 16000;
     } else {
-      const n = opts.teamSize || 5;
+      const n = Math.min(opts.teamSize || 5, this.map.data.maxTeam || 5);   // 10 v 10 only where the map allows it (RAILYARD-12)
       const names = { VANGUARD: BV.U.shuffle(BV.BOT_NAMES.VANGUARD.slice()), RAVEN: BV.U.shuffle(BV.BOT_NAMES.RAVEN.slice()) };
       for (const t of ['VANGUARD', 'RAVEN']) {
         const count = t === pTeam ? n - 1 : n;
@@ -423,12 +423,14 @@ BV.Game = class {
     return true;
   }
 
+  // friendly fire: only the human player can hurt (and kill) his own teammates; bots never hurt theirs
+  shielded(c, e) { return e.team === c.team && !c.isPlayer; }
   trace(c, eye, dir, def, primary, skip) {
     const P = BV.Physics;
     const world = P.raycast(eye, dir, 260);
     let maxT = world ? (def.pierce ? Math.min(260, world.dist + 0.9) : world.dist) : 260, hitE = null, hitPart = null;   // gauss: through thin walls
     for (const e of this.ents) {
-      if (!e.alive || e === c || e.team === c.team || (skip && skip.has(e))) continue;
+      if (!e.alive || e === c || this.shielded(c, e) || (skip && skip.has(e))) continue;
       // cheap reject: distance from ray to the entity
       const ex = e.pos.x - eye.x, ey = e.pos.y + 0.9 - eye.y, ez = e.pos.z - eye.z;
       const t = ex * dir.x + ey * dir.y + ez * dir.z;
@@ -504,7 +506,7 @@ BV.Game = class {
     const eye = c.eye(this.T1).clone(), fwd = c.dir(this.T2).clone();
     let best = null, bd = 1e9; const to = new THREE.Vector3();
     for (const e of this.ents) {
-      if (!e.alive || e.team === c.team) continue;
+      if (!e.alive || e === c || this.shielded(c, e)) continue;
       e.chest(to).sub(eye); const d = to.length();
       if (d > def.range + 0.5) continue;
       if (to.dot(fwd) / d < 0.72) continue;
@@ -725,7 +727,7 @@ BV.Game = class {
     const top = new THREE.Vector3(pos.x, pos.y + 0.35, pos.z);
     for (const e of this.ents) {
       if (!e.alive) continue;
-      if (owner && e.team === owner.team && e !== owner) continue; // no team damage
+      if (owner && e !== owner && this.shielded(owner, e)) continue; // no team damage (except from the player)
       const c = e.chest(this.T3), dist = c.distanceTo(top);
       if (dist > radius) continue;
       if (needLos && !BV.Physics.los(top, c)) continue;
@@ -766,7 +768,10 @@ BV.Game = class {
     t.hasShield = false; t.helmet = false; t.hasKit = false; t.nades = {}; t.inv[4] = null;
     t.alive = false; t.hp = 0; t.deaths++; t.deathT = 0; t.planting = t.defusing = false;
     this.cancelObjective(t);
-    if (attacker && attacker !== t) {
+    if (attacker && attacker !== t && attacker.team === t.team) {   // the player killed a teammate: no reward, a point off
+      attacker.score -= 1;
+      if (attacker.isPlayer && BV.HUD && BV.HUD.notice) BV.HUD.notice('You killed a teammate', '', 2.5);
+    } else if (attacker && attacker !== t) {
       attacker.kills++; attacker.score += 2;
       if (!this.training) attacker.money = Math.min(BV.RULES.maxMoney, attacker.money + (def.reward || 300));
       if (attacker.isPlayer) this.stats.kills++;

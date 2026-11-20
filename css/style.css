@@ -121,7 +121,7 @@ table.keys td:nth-child(odd) { color: var(--amber); white-space: nowrap; font-we
 .tm-name { white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink-dim); letter-spacing: 0.05em; }
 .tm-score { font-size: 26px; font-weight: 700; }
 .tm-l .tm-score { color: var(--van); } .tm-r .tm-score { color: var(--rav); }
-.pips { position: absolute; bottom: 3px; display: flex; gap: 3px; } .tm-l .pips { right: 10px; } .tm-r .pips { left: 10px; }
+.pips { position: absolute; bottom: 3px; display: flex; gap: 3px; } .pips.many { gap: 1px; } .pips.many .pip { transform: scale(0.72); margin: 0 -1px; } .tm-l .pips { right: 10px; } .tm-r .pips { left: 10px; }
 .pip { width: 9px; height: 7px; background: currentColor; opacity: 0.95; } .pip.dead { opacity: 0.18; }
 .tm-mid { text-align: center; background: rgba(15,17,13,0.72); backdrop-filter: blur(5px); box-shadow: inset 0 -2px 0 rgba(227,167,47,0.6); padding: 4px 14px; min-width: 96px; }
 #hud-timer { font-size: 26px; font-weight: 700; color: var(--ink); } #hud-timer.urgent { color: var(--rust); }

@@ -133,7 +133,7 @@ table.keys td:nth-child(odd) { color: var(--amber); white-space: nowrap; font-we
 .tm-name { white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink-dim); letter-spacing: 0.05em; }
 .tm-score { font-size: 26px; font-weight: 700; }
 .tm-l .tm-score { color: var(--van); } .tm-r .tm-score { color: var(--rav); }
-.pips { position: absolute; bottom: 3px; display: flex; gap: 3px; } .tm-l .pips { right: 10px; } .tm-r .pips { left: 10px; }
+.pips { position: absolute; bottom: 3px; display: flex; gap: 3px; } .pips.many { gap: 1px; } .pips.many .pip { transform: scale(0.72); margin: 0 -1px; } .tm-l .pips { right: 10px; } .tm-r .pips { left: 10px; }
 .pip { width: 9px; height: 7px; background: currentColor; opacity: 0.95; } .pip.dead { opacity: 0.18; }
 .tm-mid { text-align: center; background: rgba(15,17,13,0.72); backdrop-filter: blur(5px); box-shadow: inset 0 -2px 0 rgba(227,167,47,0.6); padding: 4px 14px; min-width: 96px; }
 #hud-timer { font-size: 26px; font-weight: 700; color: var(--ink); } #hud-timer.urgent { color: var(--rust); }
@@ -383,7 +383,7 @@ body.classic .buy-item:hover { background: #474b3f; border-color: #a38a46; }
       <div class="opt" id="char-row"><label>Operator</label><div class="char-pick"><div class="seg" id="char-seg"></div><img id="char-thumb" alt=""></div></div>
       <div class="opt"><label>Map</label><div class="seg" id="map-seg"><button data-map="sector17">Sector-17</button><button data-map="harbor9">Harbor-9</button><button data-map="dustline">Dustline</button></div></div>
       <div class="opt"><label>Bot difficulty</label><div class="seg" data-key="difficulty"><button data-v="VERY_EASY">Very easy</button><button data-v="EASY">Easy</button><button data-v="NORMAL">Normal</button><button data-v="HARD">Hard</button></div></div>
-      <div class="opt"><label>Team size</label><div class="seg" data-key="teamSize"><button data-v="3">3 v 3</button><button data-v="4">4 v 4</button><button data-v="5">5 v 5</button></div></div>
+      <div class="opt"><label>Team size</label><div class="seg" data-key="teamSize"><button data-v="3">3 v 3</button><button data-v="4">4 v 4</button><button data-v="5">5 v 5</button><button data-v="10" class="big-only">10 v 10</button></div></div>
       <div class="opt"><label>Match</label><div class="match-fmt">30 rounds · first to 16 wins</div></div>
       <p class="note">Raven attacks first and must arm the Vector Charge at site A or B. Vanguard defends. Sides switch at halftime.</p>
       <div class="row"><button class="btn ghost" data-go="p-main">Back</button><button class="btn primary" data-act="start">Deploy</button></div>
@@ -4823,7 +4823,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.3.3';
+BV.VERSION = '6.4.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -5036,8 +5036,8 @@ BV.saveSettings = function () {
 
 /* Bot call-signs (original) */
 BV.BOT_NAMES = {
-  VANGUARD: ['Harlow', 'Brennan', 'Okafor', 'Lindqvist', 'Marek', 'Sato', 'Delacroix'],
-  RAVEN:    ['Kite', 'Ash', 'Moth', 'Grit', 'Wick', 'Sable', 'Rook']
+  VANGUARD: ['Harlow', 'Brennan', 'Okafor', 'Lindqvist', 'Marek', 'Sato', 'Delacroix', 'Ferreira', 'Novak', 'Quinn'],
+  RAVEN:    ['Kite', 'Ash', 'Moth', 'Grit', 'Wick', 'Sable', 'Rook', 'Flint', 'Crow', 'Vex']
 };
 
 </script>
@@ -6715,6 +6715,7 @@ BV.Map = (function () {
   };
   const RAILYARD = {
     name: 'RAILYARD-12',
+    maxTeam: 10,   // the only map with 10 v 10
     bounds: { minX: -112, maxX: 112, minZ: -78, maxZ: 78 },
     linkDist: 7.5,
     roundTime: 150,   // bigger map: 2:30 rounds
@@ -6722,8 +6723,8 @@ BV.Map = (function () {
     noWallDress: true,   // the automatic wall-foot props would land on the tracks (bridge pillars, light masts)
     env: { sky: 'sky_harbor', fog: 0x1a2232, hemiSky: 0x9aaccc, hemiGround: 0x3a3c44, hemi: 1.25, sun: 0xc4d0f2, sunI: 1.3, exposure: 1.42 },
     spawns: {
-      attack: [[-104, -6], [-104, 6], [-100, 0], [-107, 0], [-100, -10], [-100, 10], [-107, -12], [-107, 12]],
-      defend: [[104, -10], [104, 10], [107, 0], [101, 0], [107, -14], [107, 14], [101, -16], [101, 16]]
+      attack: [[-104, -6], [-104, 6], [-100, 0], [-107, 0], [-100, -10], [-100, 10], [-107, -12], [-107, 12], [-103, -16], [-103, 16]],
+      defend: [[104, -10], [104, 10], [107, 0], [101, 0], [107, -14], [107, 14], [101, -16], [101, 16], [104, -4], [104, 4]]
     },
     spawnCenter: { attack: [-104, 0], defend: [104, 0] },
     sites: [
@@ -7307,6 +7308,9 @@ BV.Map = (function () {
     return [];
   }
 
+  function siteList(word) {   // 'A or B' / 'A, B or C'
+    const n = (data.sites || []).map(s => s.name); return n.length < 2 ? (n[0] || '') : n.slice(0, -1).join(', ') + ' ' + word + ' ' + n[n.length - 1];
+  }
   function siteAt(x, z) {
     for (const s of data.sites) if (x >= s.min[0] && x <= s.max[0] && z >= s.min[1] && z <= s.max[1]) return s;
     return null;
@@ -7345,7 +7349,7 @@ BV.Map = (function () {
 
   data.lamps = lamps;
   data.sunVisible = (x, y, z) => !isIndoor(x, y, z) && sunVisible(x, y, z, 0, 1, 0) === 1;
-  return { build, data, findPath, nearestNode, siteAt, nearestSite, zoneName, isIndoor, get boxes() { return boxes; } };
+  return { build, data, findPath, nearestNode, siteAt, siteList, nearestSite, zoneName, isIndoor, get boxes() { return boxes; } };
 })();
 
 </script>
@@ -10790,7 +10794,7 @@ BV.Game = class {
       for (let i = 0; i < 6; i++) this.addEnt(new BV.Bot('Target-' + (i + 1), foe, this));
       p.money = 16000;
     } else {
-      const n = opts.teamSize || 5;
+      const n = Math.min(opts.teamSize || 5, this.map.data.maxTeam || 5);   // 10 v 10 only where the map allows it (RAILYARD-12)
       const names = { VANGUARD: BV.U.shuffle(BV.BOT_NAMES.VANGUARD.slice()), RAVEN: BV.U.shuffle(BV.BOT_NAMES.RAVEN.slice()) };
       for (const t of ['VANGUARD', 'RAVEN']) {
         const count = t === pTeam ? n - 1 : n;
@@ -11059,12 +11063,14 @@ BV.Game = class {
     return true;
   }
 
+  // friendly fire: only the human player can hurt (and kill) his own teammates; bots never hurt theirs
+  shielded(c, e) { return e.team === c.team && !c.isPlayer; }
   trace(c, eye, dir, def, primary, skip) {
     const P = BV.Physics;
     const world = P.raycast(eye, dir, 260);
     let maxT = world ? (def.pierce ? Math.min(260, world.dist + 0.9) : world.dist) : 260, hitE = null, hitPart = null;   // gauss: through thin walls
     for (const e of this.ents) {
-      if (!e.alive || e === c || e.team === c.team || (skip && skip.has(e))) continue;
+      if (!e.alive || e === c || this.shielded(c, e) || (skip && skip.has(e))) continue;
       // cheap reject: distance from ray to the entity
       const ex = e.pos.x - eye.x, ey = e.pos.y + 0.9 - eye.y, ez = e.pos.z - eye.z;
       const t = ex * dir.x + ey * dir.y + ez * dir.z;
@@ -11140,7 +11146,7 @@ BV.Game = class {
     const eye = c.eye(this.T1).clone(), fwd = c.dir(this.T2).clone();
     let best = null, bd = 1e9; const to = new THREE.Vector3();
     for (const e of this.ents) {
-      if (!e.alive || e.team === c.team) continue;
+      if (!e.alive || e === c || this.shielded(c, e)) continue;
       e.chest(to).sub(eye); const d = to.length();
       if (d > def.range + 0.5) continue;
       if (to.dot(fwd) / d < 0.72) continue;
@@ -11361,7 +11367,7 @@ BV.Game = class {
     const top = new THREE.Vector3(pos.x, pos.y + 0.35, pos.z);
     for (const e of this.ents) {
       if (!e.alive) continue;
-      if (owner && e.team === owner.team && e !== owner) continue; // no team damage
+      if (owner && e !== owner && this.shielded(owner, e)) continue; // no team damage (except from the player)
       const c = e.chest(this.T3), dist = c.distanceTo(top);
       if (dist > radius) continue;
       if (needLos && !BV.Physics.los(top, c)) continue;
@@ -11402,7 +11408,10 @@ BV.Game = class {
     t.hasShield = false; t.helmet = false; t.hasKit = false; t.nades = {}; t.inv[4] = null;
     t.alive = false; t.hp = 0; t.deaths++; t.deathT = 0; t.planting = t.defusing = false;
     this.cancelObjective(t);
-    if (attacker && attacker !== t) {
+    if (attacker && attacker !== t && attacker.team === t.team) {   // the player killed a teammate: no reward, a point off
+      attacker.score -= 1;
+      if (attacker.isPlayer && BV.HUD && BV.HUD.notice) BV.HUD.notice('You killed a teammate', '', 2.5);
+    } else if (attacker && attacker !== t) {
       attacker.kills++; attacker.score += 2;
       if (!this.training) attacker.money = Math.min(BV.RULES.maxMoney, attacker.money + (def.reward || 300));
       if (attacker.isPlayer) this.stats.kills++;
@@ -12484,7 +12493,7 @@ BV.Player = (function () {
     if (game.mode !== 'hostage' && inp.pressed('KeyE') && p.team === game.attackTeam && game.phase !== 'planted' && !game.drops.some(d => Math.hypot(d.pos.x - p.pos.x, d.pos.z - p.pos.z) < 1.5)) {
       const site = game.map.siteAt(p.pos.x, p.pos.z);
       let msg = null;
-      if (!p.hasCharge) { const c = game.charge.carrier; msg = c ? (c.name + ' carries the charge — escort them to site A or B') : 'The charge is on the ground — pick it up'; }
+      if (!p.hasCharge) { const c = game.charge.carrier; msg = c ? (c.name + ' carries the charge — escort them to site ' + game.map.siteList('or')) : 'The charge is on the ground — pick it up'; }
       else if (game.phase === 'freeze') msg = 'Wait for the round to start to arm the charge';
       else if (!site) msg = 'Get inside site A or B to arm the charge';
       else if (Math.hypot(p.vel.x, p.vel.z) >= 0.6) msg = 'Stand still while arming the charge';
@@ -12554,7 +12563,7 @@ BV.HUD = (function () {
   function onRoundStart(g) {
     el['death-msg'].classList.add('hidden');
     if (g.training) { center('Training', 'Shoot the targets · buy anything with B · Esc for menu', 3.5); return; }
-    const role = g.mode === 'hostage' ? (g.isAttacker(g.player) ? 'Rescue the hostages — bring them to the street' : 'Guard the hostages') : g.isAttacker(g.player) ? 'Arm the Vector Charge at site A or B' : 'Defend sites A and B';
+    const role = g.mode === 'hostage' ? (g.isAttacker(g.player) ? 'Rescue the hostages — bring them to the street' : 'Guard the hostages') : g.isAttacker(g.player) ? 'Arm the Vector Charge at site ' + g.map.siteList('or') : 'Defend sites ' + g.map.siteList('and');
     center('Round ' + g.round, role, 3);
   }
   function center(big, sub, dur) { el['center-big'].textContent = big; el['center-sub'].textContent = sub || ''; centerT = dur || 2.5; el['hud-center'] && (el['hud-center'].style.opacity = 1); }
@@ -12646,6 +12655,7 @@ BV.HUD = (function () {
     set('rnm', el['tm-r-name'], (g.attackTeam === 'RAVEN' ? 'ATK · ' : 'DEF · ') + 'RAVEN');
     const pips = (team) => g.ents.filter(e => e.team === team).map(e => `<i class="pip${e.alive ? '' : ' dead'}" style="color:${BV.TEAMS[team].css}"></i>`).join('');
     set('pl', el['pips-l'], pips('VANGUARD'), 'html'); set('pr', el['pips-r'], pips('RAVEN'), 'html');
+    const many = g.ents.length > 12; el['pips-l'].classList.toggle('many', many); el['pips-r'].classList.toggle('many', many);   // 10 v 10: smaller pips
     let tstr, tcls = '';
     if (g.training) tstr = '∞';
     else if (g.phase === 'freeze') tstr = BV.U.fmtTime(g.phaseT);
@@ -12663,8 +12673,8 @@ BV.HUD = (function () {
       obj = atk ? (fol ? `${fol} hostage${fol > 1 ? 's' : ''} following you — reach the street` : 'Find the hostages (A: conference, B: executive suite) and press E') : 'Keep the hostages — stop Vanguard reaching them';
     }
     else if (g.phase === 'planted') obj = atk ? `Charge armed at site ${g.charge.site.name} — protect it` : `Charge armed at site ${g.charge.site.name} — disarm it (hold E)`;
-    else if (atk) obj = g.charge.state === 'dropped' ? 'The charge is on the ground — recover it' : (p.hasCharge ? 'You carry the charge — reach site A or B and hold E' : 'Escort the charge carrier to site A or B');
-    else obj = 'Hold sites A and B until the timer runs out';
+    else if (atk) obj = g.charge.state === 'dropped' ? 'The charge is on the ground — recover it' : (p.hasCharge ? 'You carry the charge — reach site ' + g.map.siteList('or') + ' and hold E' : 'Escort the charge carrier to site ' + g.map.siteList('or'));
+    else obj = 'Hold sites ' + g.map.siteList('and') + ' until the timer runs out';
     set('obj', el['hud-obj'], obj);
     el['charge-icon'].classList.toggle('hidden', !p.hasCharge || !p.alive);
     if (p.hasCharge && p.alive) {
@@ -12954,6 +12964,10 @@ BV.Menu = (function () {
     };
     fitTitle(); window.addEventListener('resize', fitTitle);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitle);
+    // 10 v 10 exists only on the big map (RAILYARD-12)
+    const maxTeam = BV.MAP_ID === 'railyard12' ? 10 : 5;
+    document.querySelectorAll('.big-only').forEach(b => { b.style.display = maxTeam >= 10 ? '' : 'none'; });
+    if (opts.teamSize > maxTeam) opts.teamSize = 5;
     document.querySelectorAll('[data-key]').forEach(seg => {
       syncSeg(seg, opts[seg.dataset.key]);
       seg.addEventListener('click', (ev) => {

@@ -37,7 +37,7 @@ BV.HUD = (function () {
   function onRoundStart(g) {
     el['death-msg'].classList.add('hidden');
     if (g.training) { center('Training', 'Shoot the targets · buy anything with B · Esc for menu', 3.5); return; }
-    const role = g.mode === 'hostage' ? (g.isAttacker(g.player) ? 'Rescue the hostages — bring them to the street' : 'Guard the hostages') : g.isAttacker(g.player) ? 'Arm the Vector Charge at site A or B' : 'Defend sites A and B';
+    const role = g.mode === 'hostage' ? (g.isAttacker(g.player) ? 'Rescue the hostages — bring them to the street' : 'Guard the hostages') : g.isAttacker(g.player) ? 'Arm the Vector Charge at site ' + g.map.siteList('or') : 'Defend sites ' + g.map.siteList('and');
     center('Round ' + g.round, role, 3);
   }
   function center(big, sub, dur) { el['center-big'].textContent = big; el['center-sub'].textContent = sub || ''; centerT = dur || 2.5; el['hud-center'] && (el['hud-center'].style.opacity = 1); }
@@ -129,6 +129,7 @@ BV.HUD = (function () {
     set('rnm', el['tm-r-name'], (g.attackTeam === 'RAVEN' ? 'ATK · ' : 'DEF · ') + 'RAVEN');
     const pips = (team) => g.ents.filter(e => e.team === team).map(e => `<i class="pip${e.alive ? '' : ' dead'}" style="color:${BV.TEAMS[team].css}"></i>`).join('');
     set('pl', el['pips-l'], pips('VANGUARD'), 'html'); set('pr', el['pips-r'], pips('RAVEN'), 'html');
+    const many = g.ents.length > 12; el['pips-l'].classList.toggle('many', many); el['pips-r'].classList.toggle('many', many);   // 10 v 10: smaller pips
     let tstr, tcls = '';
     if (g.training) tstr = '∞';
     else if (g.phase === 'freeze') tstr = BV.U.fmtTime(g.phaseT);
@@ -146,8 +147,8 @@ BV.HUD = (function () {
       obj = atk ? (fol ? `${fol} hostage${fol > 1 ? 's' : ''} following you — reach the street` : 'Find the hostages (A: conference, B: executive suite) and press E') : 'Keep the hostages — stop Vanguard reaching them';
     }
     else if (g.phase === 'planted') obj = atk ? `Charge armed at site ${g.charge.site.name} — protect it` : `Charge armed at site ${g.charge.site.name} — disarm it (hold E)`;
-    else if (atk) obj = g.charge.state === 'dropped' ? 'The charge is on the ground — recover it' : (p.hasCharge ? 'You carry the charge — reach site A or B and hold E' : 'Escort the charge carrier to site A or B');
-    else obj = 'Hold sites A and B until the timer runs out';
+    else if (atk) obj = g.charge.state === 'dropped' ? 'The charge is on the ground — recover it' : (p.hasCharge ? 'You carry the charge — reach site ' + g.map.siteList('or') + ' and hold E' : 'Escort the charge carrier to site ' + g.map.siteList('or'));
+    else obj = 'Hold sites ' + g.map.siteList('and') + ' until the timer runs out';
     set('obj', el['hud-obj'], obj);
     el['charge-icon'].classList.toggle('hidden', !p.hasCharge || !p.alive);
     if (p.hasCharge && p.alive) {

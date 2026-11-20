@@ -79,6 +79,10 @@ BV.Menu = (function () {
     };
     fitTitle(); window.addEventListener('resize', fitTitle);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitle);
+    // 10 v 10 exists only on the big map (RAILYARD-12)
+    const maxTeam = BV.MAP_ID === 'railyard12' ? 10 : 5;
+    document.querySelectorAll('.big-only').forEach(b => { b.style.display = maxTeam >= 10 ? '' : 'none'; });
+    if (opts.teamSize > maxTeam) opts.teamSize = 5;
     document.querySelectorAll('[data-key]').forEach(seg => {
       syncSeg(seg, opts[seg.dataset.key]);
       seg.addEventListener('click', (ev) => {

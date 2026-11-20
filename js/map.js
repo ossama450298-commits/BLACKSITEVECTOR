@@ -639,6 +639,7 @@ BV.Map = (function () {
   };
   const RAILYARD = {
     name: 'RAILYARD-12',
+    maxTeam: 10,   // the only map with 10 v 10
     bounds: { minX: -112, maxX: 112, minZ: -78, maxZ: 78 },
     linkDist: 7.5,
     roundTime: 150,   // bigger map: 2:30 rounds
@@ -646,8 +647,8 @@ BV.Map = (function () {
     noWallDress: true,   // the automatic wall-foot props would land on the tracks (bridge pillars, light masts)
     env: { sky: 'sky_harbor', fog: 0x1a2232, hemiSky: 0x9aaccc, hemiGround: 0x3a3c44, hemi: 1.25, sun: 0xc4d0f2, sunI: 1.3, exposure: 1.42 },
     spawns: {
-      attack: [[-104, -6], [-104, 6], [-100, 0], [-107, 0], [-100, -10], [-100, 10], [-107, -12], [-107, 12]],
-      defend: [[104, -10], [104, 10], [107, 0], [101, 0], [107, -14], [107, 14], [101, -16], [101, 16]]
+      attack: [[-104, -6], [-104, 6], [-100, 0], [-107, 0], [-100, -10], [-100, 10], [-107, -12], [-107, 12], [-103, -16], [-103, 16]],
+      defend: [[104, -10], [104, 10], [107, 0], [101, 0], [107, -14], [107, 14], [101, -16], [101, 16], [104, -4], [104, 4]]
     },
     spawnCenter: { attack: [-104, 0], defend: [104, 0] },
     sites: [
@@ -1231,6 +1232,9 @@ BV.Map = (function () {
     return [];
   }
 
+  function siteList(word) {   // 'A or B' / 'A, B or C'
+    const n = (data.sites || []).map(s => s.name); return n.length < 2 ? (n[0] || '') : n.slice(0, -1).join(', ') + ' ' + word + ' ' + n[n.length - 1];
+  }
   function siteAt(x, z) {
     for (const s of data.sites) if (x >= s.min[0] && x <= s.max[0] && z >= s.min[1] && z <= s.max[1]) return s;
     return null;
@@ -1269,5 +1273,5 @@ BV.Map = (function () {
 
   data.lamps = lamps;
   data.sunVisible = (x, y, z) => !isIndoor(x, y, z) && sunVisible(x, y, z, 0, 1, 0) === 1;
-  return { build, data, findPath, nearestNode, siteAt, nearestSite, zoneName, isIndoor, get boxes() { return boxes; } };
+  return { build, data, findPath, nearestNode, siteAt, siteList, nearestSite, zoneName, isIndoor, get boxes() { return boxes; } };
 })();
