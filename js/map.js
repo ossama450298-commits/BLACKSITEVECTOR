@@ -647,8 +647,8 @@ BV.Map = (function () {
     noWallDress: true,   // the automatic wall-foot props would land on the tracks (bridge pillars, light masts)
     env: { sky: 'sky_harbor', fog: 0x1a2232, hemiSky: 0x9aaccc, hemiGround: 0x3a3c44, hemi: 1.25, sun: 0xc4d0f2, sunI: 1.3, exposure: 1.42 },
     spawns: {
-      attack: [[-104, -6], [-104, 6], [-100, 0], [-107, 0], [-100, -10], [-100, 10], [-107, -12], [-107, 12], [-103, -16], [-103, 16]],
-      defend: [[104, -10], [104, 10], [107, 0], [101, 0], [107, -14], [107, 14], [101, -16], [101, 16], [104, -4], [104, 4]]
+      attack: [[-104, -6], [-104, 6], [-104, 1.5], [-107, -2], [-100, -10], [-100, 10], [-107, -12], [-107, 12], [-103, -16], [-103, 16]],
+      defend: [[104, -10], [104, 10], [107, 0], [101, 0], [107, -14], [107, 14], [101, -16], [101, 16], [106.5, -7.5], [104, 4]]
     },
     spawnCenter: { attack: [-104, 0], defend: [104, 0] },
     sites: [

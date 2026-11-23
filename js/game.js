@@ -154,7 +154,7 @@ BV.Game = class {
       for (let i = 0; i < 6; i++) this.addEnt(new BV.Bot('Target-' + (i + 1), foe, this));
       p.money = 16000;
     } else {
-      const n = Math.min(opts.teamSize || 5, this.map.data.maxTeam || 5);   // 10 v 10 only where the map allows it (RAILYARD-12)
+      const n = Math.min(opts.teamSize || 5, this.map.data.maxTeam || 10);   // up to 10 v 10 on every map
       const names = { VANGUARD: BV.U.shuffle(BV.BOT_NAMES.VANGUARD.slice()), RAVEN: BV.U.shuffle(BV.BOT_NAMES.RAVEN.slice()) };
       for (const t of ['VANGUARD', 'RAVEN']) {
         const count = t === pTeam ? n - 1 : n;
@@ -192,7 +192,8 @@ BV.Game = class {
     this.grenades = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();                                   // weapons on the floor go away with the round
     const atk = this.attackTeam;
-    const spawns = { attack: BV.U.shuffle(this.map.data.spawns.attack.slice()), defend: BV.U.shuffle(this.map.data.spawns.defend.slice()) };
+    const nTeam = (t) => this.ents.filter(e => e.team === t).length;
+    const spawns = { attack: BV.U.shuffle(this.spawnList('attack', nTeam(atk))), defend: BV.U.shuffle(this.spawnList('defend', this.ents.length - nTeam(atk))) };
     let ai = 0, di = 0;
     for (const e of this.ents) {
       if (!e.alive || this.round === 1 || e.stripGear) e.defaultKit();
@@ -423,6 +424,23 @@ BV.Game = class {
     return true;
   }
 
+  /* the map's spawn points for one side, padded when the team is bigger than the list (10 v 10 on the smaller maps):
+     extra points are walkable navigation nodes near the spawn, at least 1.5 m from every other point */
+  spawnList(kind, n) {
+    const D = this.map.data, base = D.spawns[kind].slice();
+    if (n <= base.length) return base;
+    const key = kind + n; this._spawnCache = this._spawnCache || {};
+    if (this._spawnCache[key]) return this._spawnCache[key].slice();
+    const cx = base.reduce((s, p) => s + p[0], 0) / base.length, cz = base.reduce((s, p) => s + p[1], 0) / base.length;
+    const cand = (D.nodes || []).filter(nd => Math.abs(nd.y || 0) < 0.3).map(nd => [nd.x, nd.z, Math.hypot(nd.x - cx, nd.z - cz)])
+      .filter(c => c[2] < 16).sort((a, b) => a[2] - b[2]);
+    const out = base.slice();
+    for (const c of cand) {
+      if (out.length >= n) break;
+      if (out.every(p => Math.hypot(p[0] - c[0], p[1] - c[1]) >= 1.5)) out.push([c[0], c[1]]);
+    }
+    this._spawnCache[key] = out; return out.slice();
+  }
   // friendly fire: only the human player can hurt (and kill) his own teammates; bots never hurt theirs
   shielded(c, e) { return e.team === c.team && !c.isPlayer; }
   trace(c, eye, dir, def, primary, skip) {
