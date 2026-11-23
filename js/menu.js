@@ -79,14 +79,25 @@ BV.Menu = (function () {
     };
     fitTitle(); window.addEventListener('resize', fitTitle);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitle);
-    // 10 v 10 exists only on the big map (RAILYARD-12)
+    // 10 v 10 exists only on the big map (RAILYARD-12). The button is always shown: on other maps it is dimmed,
+    // and clicking it switches to RAILYARD-12 with 10 v 10 already chosen
     const maxTeam = BV.MAP_ID === 'railyard12' ? 10 : 5;
-    document.querySelectorAll('.big-only').forEach(b => { b.style.display = maxTeam >= 10 ? '' : 'none'; });
+    document.querySelectorAll('.big-only').forEach(b => { b.classList.toggle('locked', maxTeam < 10); b.title = maxTeam < 10 ? '10 v 10 is played on Railyard-12 only: click to switch map' : ''; });
+    if (BV.settings.want10 && maxTeam >= 10) { opts.teamSize = 10; delete BV.settings.want10; BV.saveSettings(); }
     if (opts.teamSize > maxTeam) opts.teamSize = 5;
+    const note = document.getElementById('setup-note');
+    if (note && BV.Map && BV.Map.siteList) note.textContent = BV.MAP_ID === 'meridian' ? 'Vanguard must rescue the hostages; Raven guards them.'
+      : 'Raven attacks and must arm the Vector Charge at site ' + BV.Map.siteList('or') + '. Vanguard defends.' + (maxTeam >= 10 ? ' This map allows 10 v 10.' : '');
     document.querySelectorAll('[data-key]').forEach(seg => {
       syncSeg(seg, opts[seg.dataset.key]);
       seg.addEventListener('click', (ev) => {
         const b = ev.target.closest('button'); if (!b) return;
+        if (b.classList.contains('locked')) {   // 10 v 10 on a small map: go to RAILYARD-12 with 10 v 10 chosen
+          BV.settings.map = 'railyard12'; BV.settings.want10 = true; BV.saveSettings();
+          const lt = document.getElementById('load-text'), ld = document.getElementById('loading');
+          if (ld) ld.classList.remove('hidden'); if (lt) lt.textContent = 'Loading Railyard-12 for 10 v 10…';
+          setTimeout(() => location.reload(), 60); return;
+        }
         const k = seg.dataset.key; opts[k] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (k === 'team') buildCharSeg();
         syncSeg(seg, opts[k]); BV.Audio.ui('click');
       });

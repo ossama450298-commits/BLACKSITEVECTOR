@@ -277,3 +277,6 @@ body.classic .buy-item:hover { background: #474b3f; border-color: #a38a46; }
 
 /* F9 flicker probe report */
 #probe-box { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 9999; max-width: 90vw; margin: 0; padding: 14px 18px; background: #0d0f0b; color: #e9e2cf; border: 2px solid #d9a441; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; cursor: pointer; }
+
+.seg button.locked { opacity: 0.45; }
+.seg button.locked:hover { opacity: 0.8; }

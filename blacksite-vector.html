@@ -290,6 +290,9 @@ body.classic .buy-item:hover { background: #474b3f; border-color: #a38a46; }
 /* F9 flicker probe report */
 #probe-box { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 9999; max-width: 90vw; margin: 0; padding: 14px 18px; background: #0d0f0b; color: #e9e2cf; border: 2px solid #d9a441; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; cursor: pointer; }
 
+.seg button.locked { opacity: 0.45; }
+.seg button.locked:hover { opacity: 0.8; }
+
 </style>
 </head>
 <body>
@@ -385,7 +388,7 @@ body.classic .buy-item:hover { background: #474b3f; border-color: #a38a46; }
       <div class="opt"><label>Bot difficulty</label><div class="seg" data-key="difficulty"><button data-v="VERY_EASY">Very easy</button><button data-v="EASY">Easy</button><button data-v="NORMAL">Normal</button><button data-v="HARD">Hard</button></div></div>
       <div class="opt"><label>Team size</label><div class="seg" data-key="teamSize"><button data-v="3">3 v 3</button><button data-v="4">4 v 4</button><button data-v="5">5 v 5</button><button data-v="10" class="big-only">10 v 10</button></div></div>
       <div class="opt"><label>Match</label><div class="match-fmt">30 rounds · first to 16 wins</div></div>
-      <p class="note">Raven attacks first and must arm the Vector Charge at site A or B. Vanguard defends. Sides switch at halftime.</p>
+      <p class="note" id="setup-note">Raven attacks and must arm the Vector Charge at a bomb site. Vanguard defends.</p>
       <div class="row"><button class="btn ghost" data-go="p-main">Back</button><button class="btn primary" data-act="start">Deploy</button></div>
     </section>
 
@@ -4823,7 +4826,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.4.0';
+BV.VERSION = '6.4.1';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -12964,14 +12967,25 @@ BV.Menu = (function () {
     };
     fitTitle(); window.addEventListener('resize', fitTitle);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitle);
-    // 10 v 10 exists only on the big map (RAILYARD-12)
+    // 10 v 10 exists only on the big map (RAILYARD-12). The button is always shown: on other maps it is dimmed,
+    // and clicking it switches to RAILYARD-12 with 10 v 10 already chosen
     const maxTeam = BV.MAP_ID === 'railyard12' ? 10 : 5;
-    document.querySelectorAll('.big-only').forEach(b => { b.style.display = maxTeam >= 10 ? '' : 'none'; });
+    document.querySelectorAll('.big-only').forEach(b => { b.classList.toggle('locked', maxTeam < 10); b.title = maxTeam < 10 ? '10 v 10 is played on Railyard-12 only: click to switch map' : ''; });
+    if (BV.settings.want10 && maxTeam >= 10) { opts.teamSize = 10; delete BV.settings.want10; BV.saveSettings(); }
     if (opts.teamSize > maxTeam) opts.teamSize = 5;
+    const note = document.getElementById('setup-note');
+    if (note && BV.Map && BV.Map.siteList) note.textContent = BV.MAP_ID === 'meridian' ? 'Vanguard must rescue the hostages; Raven guards them.'
+      : 'Raven attacks and must arm the Vector Charge at site ' + BV.Map.siteList('or') + '. Vanguard defends.' + (maxTeam >= 10 ? ' This map allows 10 v 10.' : '');
     document.querySelectorAll('[data-key]').forEach(seg => {
       syncSeg(seg, opts[seg.dataset.key]);
       seg.addEventListener('click', (ev) => {
         const b = ev.target.closest('button'); if (!b) return;
+        if (b.classList.contains('locked')) {   // 10 v 10 on a small map: go to RAILYARD-12 with 10 v 10 chosen
+          BV.settings.map = 'railyard12'; BV.settings.want10 = true; BV.saveSettings();
+          const lt = document.getElementById('load-text'), ld = document.getElementById('loading');
+          if (ld) ld.classList.remove('hidden'); if (lt) lt.textContent = 'Loading Railyard-12 for 10 v 10…';
+          setTimeout(() => location.reload(), 60); return;
+        }
         const k = seg.dataset.key; opts[k] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (k === 'team') buildCharSeg();
         syncSeg(seg, opts[k]); BV.Audio.ui('click');
       });
