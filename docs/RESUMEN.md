@@ -1,7 +1,7 @@
 # BLACKSITE: VECTOR · Resumen de desarrollo
 
 > Resumen vivo para retomar el trabajo sin releer las conversaciones. Se actualiza al terminar cada trabajo.
-> **Última actualización:** 9 de noviembre de 2026 · **Versión publicada:** 6.5.0
+> **Última actualización:** 9 de noviembre de 2026 · **Versión publicada:** 6.5.1
 
 ## Enlaces
 
@@ -35,6 +35,7 @@ Mapas con 3 puntos: `routes`, `threatsDef`/`threatsAtk` por punto en los datos d
 - **Turno de la bomba (v5.11.0):** se reparte entre todos los terroristas (jugador incluido) en turno barajado sin repetir hasta que la han llevado todos. Aviso al empezar la ronda.
 - **Portador de la bomba (v5.19.0):** va directo a plantar disparando sin pararse (estado RUSH en `bot.js`, función `carrierGo`); el equipo sale con él. Planta en su punto o, si no lo alcanza en 2 s dentro del sitio, donde esté (un punto del sitio A de SECTOR-17 está elevado). Sigue siendo mortal.
 - **Tienda por equipo (v5.5.0):** cada equipo solo ve lo que puede comprar.
+- **M16A2 SD para el jugador (v6.5.1):** el jugador puede comprar el arma especial de policía en cualquier equipo (excepción para `shade4` en `buy()` de `game.js` y en la tienda de `hud.js`); los bots no.
 - **Fuego amigo (v6.4.0):** solo el jugador hiere a sus compañeros (`shielded(c, e)` en `game.js`, usado en balas, cuchillo y explosiones); matar a un compañero: sin dinero ni baja, −1 punto.
 - **10 contra 10 (v6.5.0): en todos los mapas.** Antes (v6.4.0) solo en RAILYARD-12 (`maxTeam: 10` en sus datos). El botón «10 v 10» se ve siempre; en otros mapas está atenuado y al pulsarlo carga RAILYARD-12 con 10 contra 10 (`BV.settings.want10`).
 - **Radar (v6.3.0):** aliados en cian (#38d8ff) y enemigos en rojo, sea cual sea el equipo; la bomba con su propio símbolo (bomba con mecha) dibujada encima de todo, con anillo rojo que late si está plantada (`drawRadar` en `hud.js`).

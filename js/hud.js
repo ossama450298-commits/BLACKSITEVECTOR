@@ -300,7 +300,7 @@ BV.HUD = (function () {
     if (d.kind === 'flash') return `Blinds whoever looks at it · max ${d.max}`;
     if (d.kind === 'smoke') return `Smoke screen · 15 s · blocks sight`;
     if (d.cls === 'grenade') return `Fragmentation · ${d.radius} m radius`;
-    if (d.team) return `${d.team === 'VANGUARD' ? 'Vanguard' : 'Raven'} only · ${d.damage} dmg · ${Math.round(60 / d.rate)} rpm · ${d.mag}/${d.reserve}${d.silencer ? ' · suppressor' : ''}`;
+    if (d.team) return `${d.id === 'shade4' ? 'Police special · you can buy it on either team' : (d.team === 'VANGUARD' ? 'Vanguard' : 'Raven') + ' only'} · ${d.damage} dmg · ${Math.round(60 / d.rate)} rpm · ${d.mag}/${d.reserve}${d.silencer ? ' · suppressor' : ''}`;
     if (d.silencer) return `${d.damage} dmg · ${Math.round(60 / d.rate)} rpm · ${d.mag}/${d.reserve} · suppressor (right click)`;
     const rpm = Math.round(60 / d.rate);
     return `${d.damage}${d.pellets ? '×' + d.pellets : ''} dmg · ${rpm} rpm · ${d.mag}/${d.reserve}${d.zoom ? ' · scope' : ''}`;
@@ -334,7 +334,7 @@ BV.HUD = (function () {
       const id = b.dataset.buy, price = id === 'armor' ? BV.ARMOR_PRICE : BV.GEAR[id] ? BV.GEAR[id].price : BV.WEAPONS[id].price;
       // always pass a real boolean to classList.toggle: an undefined 'force' flips the class instead, which made
       // affordable items blink five times a second (the buy-menu flicker, since v4.9.1)
-      const W0 = BV.WEAPONS[id], wrongTeam = !!((id === 'kit' && p.team !== game.defendTeam()) || (id === 'shield' && p.team !== 'VANGUARD') || (W0 && W0.team && W0.team !== p.team));
+      const W0 = BV.WEAPONS[id], wrongTeam = !!((id === 'kit' && p.team !== game.defendTeam()) || (id === 'shield' && p.team !== 'VANGUARD') || (W0 && W0.team && W0.team !== p.team && !(p.isPlayer && id === 'shade4')));   // the player can buy the police M16A2 SD on either team
       b.classList.toggle('cant', !!(price > p.money || wrongTeam)); b.classList.toggle('team-lock', wrongTeam);
       if (b.style.display !== (wrongTeam ? 'none' : '')) b.style.display = wrongTeam ? 'none' : '';   // other team's exclusives are not listed
       const W = BV.WEAPONS[id], owned = id === 'armor' ? p.armor >= 100 : id === 'helmet' ? p.helmet : id === 'kit' ? p.hasKit : id === 'shield' ? p.hasShield : (W.slot === 4 ? (p.nades && (p.nades[id] || 0) >= (W.max || 1)) : p.inv[W.slot] && p.inv[W.slot].def.id === id);

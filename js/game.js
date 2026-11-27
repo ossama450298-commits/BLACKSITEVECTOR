@@ -312,7 +312,7 @@ BV.Game = class {
       p.money -= BV.GEAR.kit.price; p.hasKit = true; return 'bought';
     }
     const d = BV.WEAPONS[id];
-    if (d.team && d.team !== p.team) return 'team';   // team-exclusive (AK: Raven, AR-15: Vanguard)
+    if (d.team && d.team !== p.team && !(p.isPlayer && id === 'shade4')) return 'team';   // team-exclusive (AKM: Raven, M16A2 SD: Vanguard); the human player may also buy the police M16A2 SD
     if (d.slot === 1 && p.hasShield) p.hasShield = false;   // a primary replaces the shield
     if (p.money < d.price) return 'money';
     if (d.slot === 4 && p.nades && (p.nades[id] || 0) >= (d.max || 1)) return 'have';
