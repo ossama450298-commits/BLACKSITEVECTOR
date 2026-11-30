@@ -410,6 +410,12 @@ BV.Models = (function () {
         prof(g, [[0.055, -0.016], [0.2, -0.012], [0.24, 0.006], [0.2, 0.02], [0.055, 0.018]], 0.006, Br);             // blade
         prof(g, [[0.09, 0.012], [0.19, 0.012], [0.19, 0.016], [0.09, 0.016]], 0.007, D);
         muzzle.position.set(0, 0, -0.24); break;
+      case 'kukri': {   // real model (Delta81, CC BY): tip turned to -Z, handle at the grip; simple profile if it is not loaded
+        const K = BV.Real && BV.Real.kukriModel && BV.Real.kukriModel();
+        if (K) { K.rotation.y = Math.PI; K.position.set(0, -0.043, 0.045); g.add(K); }
+        else { prof(g, [[-0.1, -0.017], [0.03, -0.017], [0.03, 0.017], [-0.1, 0.017]], 0.026, W); prof(g, [[0.03, -0.02], [0.3, -0.05], [0.46, -0.02], [0.3, 0.025], [0.03, 0.02]], 0.006, St); }
+        muzzle.position.set(0, 0, -0.46); break;
+      }
       case 'tanto':   // Corvid-T: black coated tanto blade with a bright edge, olive G10 handle
         prof(g, [[-0.1, -0.017], [0.035, -0.017], [0.035, 0.017], [-0.1, 0.017], [-0.11, 0.0]], 0.028, O);          // handle
         for (let i = 0; i < 5; i++) prof(g, [[-0.09 + i * 0.024, -0.019], [-0.084 + i * 0.024, -0.019], [-0.084 + i * 0.024, 0.019], [-0.09 + i * 0.024, 0.019]], 0.03, D);
@@ -488,7 +494,7 @@ BV.Models = (function () {
 
   /* extra detail common to firearms: trigger guard + muzzle device */
   function detailGun(model, res) {
-    if (model === 'knife' || model === 'tanto' || model === 'grenade') return res;
+    if (model === 'knife' || model === 'tanto' || model === 'kukri' || model === 'grenade') return res;
     const g = res.group;
     const tg = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.004, 6, 14, Math.PI), M.dark());
     tg.rotation.set(0, Math.PI / 2, Math.PI); tg.position.set(0, -0.012, -0.02); g.add(tg);

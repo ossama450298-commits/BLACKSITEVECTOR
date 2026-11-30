@@ -52,6 +52,7 @@ BLACKSITE: VECTOR es un juego original. Los recursos externos tienen licencias l
 | Carpet016, OfficeCeiling001, Tiles143 | ambientCG | CC0 | Moqueta, techo y baldosas de MERIDIAN |
 | [M84 Stun Grenade "Flashbang"](https://sketchfab.com/3d-models/m84-stun-grenade-flashbang-3dbda8fe68ff4efdbf59f7d414c5619c) | Vanillatography | CC BY 4.0 | Granada cegadora Glare-F |
 | [M18 Smoke Grenade](https://sketchfab.com/3d-models/m18-smoke-grenade-46343925ad0e47cf927e66da7953c372) | Vanillatography | CC BY 4.0 | Granada de humo Veil-S |
+| [Kukri Machete](https://sketchfab.com/3d-models/kukri-machete-7b8aada51e70428796e7d8a6d0dbd906) | Delta81 | CC BY 4.0 | Machete Kukri (texturas reducidas a 1024 px, WebP; en primera persona sobre los brazos y animaciones del cuchillo de DJMaesen) |
 | [Wire cutter](https://sketchfab.com/3d-models/wire-cutter-794aac0807da41bf8ec6eb3ee23f4a0f) | Thomas Vansteelandt | CC BY 4.0 | Kit de desactivación |
 | [Colt M1911 & Silencer](https://sketchfab.com/3d-models/colt-m1911-silencer-066b5650970e4d01b721fd4d19ab8065) | FJH | CC BY 4.0 | Pistola Warden .45 SD y su silenciador |
 | [Time bomb](https://sketchfab.com/3d-models/time-bomb-2191e5560de242a290c5de41e5052c74) | Shailesh gowda | CC BY 4.0 | La carga explosiva (con la cuenta atrás del juego en su pantalla) |

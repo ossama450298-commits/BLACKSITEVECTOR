@@ -6,7 +6,7 @@
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.9.1';
+BV.VERSION = '6.10.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -44,6 +44,9 @@ BV.WEAPONS = {
   // v6.10: tactical tanto — hits harder and reaches further than the Blade-X, but swings slower
   corvid:   { id: 'corvid', name: 'Corvid-T', slot: 3, cls: 'melee', damage: 65, rate: 0.62, range: 2.3,
               price: 400, speed: 1.1, model: 'tanto', reward: 1500 },
+  // kukri machete (Delta81, CC BY): heavy chopper — the hardest hit and the longest reach, the slowest swing
+  kukri:    { id: 'kukri', name: 'Kukri', slot: 3, cls: 'melee', damage: 80, rate: 0.85, range: 2.5,
+              price: 600, speed: 1.0, model: 'kukri', reward: 1500 },
 
   viper9:   { id: 'viper9', name: 'Viper-9', slot: 2, cls: 'pistol', auto: false, damage: 26, head: 3.8, armorPen: 0.55,
               rate: 0.15, mag: 15, reserve: 60, reload: 2.1, spread: 0.006, moveSpread: 0.028, airSpread: 0.12,
@@ -141,7 +144,7 @@ BV.SHOP = [
   { name: 'Rifles',    items: ['arx17', 'ak484', 'halberd4', 'shade4', 'kestrel5', 'bastion60'] },
   { name: 'Precision', items: ['lynx7', 'titan50'] },
   { name: 'Gear',      items: ['armor', 'helmet', 'kit', 'shield', 'shard', 'flash', 'smoke'] },
-  { name: 'Melee',     items: ['corvid'] }
+  { name: 'Melee',     items: ['corvid', 'kukri'] }
 ];
 BV.ARMOR_PRICE = 650;
 

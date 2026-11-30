@@ -198,6 +198,7 @@ BV.Real = (function () {
     for (const id in PACKS) { const c = PACKS[id]; if (EAGER_PACKS.has(c.data)) { const pr = ensurePack(id); if (pr) jobs.push(pr); } }
     if (BV.REAL.nade_flash) jobs.push(parse(BV.REAL.nade_flash).then(g => { styleMaterials(g.scene); flashN = buildNade(g.scene, 0.135, /^(Pin|Split|PinConnect)_low/); }));
     if (BV.REAL.nade_smoke) jobs.push(parse(BV.REAL.nade_smoke).then(g => { styleMaterials(g.scene); smokeN = buildNade(g.scene, 0.145, null); }));
+    if (BV.REAL.kukri) jobs.push(parse(BV.REAL.kukri).then(g => { styleMaterials(g.scene); kukri = bakeKukri(g.scene); }));
     if (BV.REAL.cutter) jobs.push(parse(BV.REAL.cutter).then(g => { styleMaterials(g.scene); cutter = g.scene; }));
     if (BV.REAL.office_props && need.office) jobs.push(parse(BV.REAL.office_props).then(g => { styleMaterials(g.scene); officeKit = buildOfficeKit(g.scene); }));
     if (BV.REAL.office_chair && need.office) jobs.push(parse(BV.REAL.office_chair).then(g => { styleMaterials(g.scene); officeChair = bakeUpright(g.scene, 1.05); }));
@@ -282,6 +283,7 @@ BV.Real = (function () {
     // knife: same convention as the AK pack (centimetres, +Z forward, right hand at about x -21, shoulders ~60 cm behind)
     bladex:   { data: 'fp_knife', knife: true, fixedScale: 0.0085, place: [0.03, -0.13, -0.44], clips: { idle: [0, 39], attack1: [42, 60], attack2: [63, 81], attack3: [84, 120], draw: [123, 135] } },
     // Corvid-T: same arms and animations, the blade is swapped for a procedural tanto (swapTanto)
+    kukri:    { data: 'fp_knife', knife: true, swap: 'kukri', fixedScale: 0.0085, place: [0.03, -0.13, -0.44], clips: { idle: [0, 39], attack1: [42, 60], attack2: [63, 81], attack3: [84, 120], draw: [123, 135] } },
     corvid:   { data: 'fp_knife', knife: true, swap: 'tanto', fixedScale: 0.0085, place: [0.03, -0.13, -0.44], clips: { idle: [0, 39], attack1: [42, 60], attack2: [63, 81], attack3: [84, 120], draw: [123, 135] } }
   };
   function prepPack(g, c) {
@@ -457,7 +459,22 @@ BV.Real = (function () {
   const EAGER_PACKS = new Set(['fp_pistol', 'fp_knife']), pending = {};
   /* Corvid-T tanto, built in the frame of the pack's own knife mesh (long axis +Y from the pommel at -1 to the
      tip at about +1, spine toward +X, edge toward -X, thickness along Z) so it sits in the same hand pose */
-  let tantoTpl = null;
+  let tantoTpl = null, kukri = null;
+  /* kukri machete (Delta81, CC BY): baked to one static template in metres (tip +Z, spine/edge in Y, 2 mm blade in X) */
+  function bakeKukri(scene) {
+    scene.updateMatrixWorld(true); const g = new THREE.Group();
+    scene.traverse(o => { if (!o.isMesh) return; const geo = deNorm(o.geometry.clone()); geo.applyMatrix4(o.matrixWorld); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, o.material); m.castShadow = true; g.add(m); });
+    return g;
+  }
+  // knife-mesh frame (see tantoModel): local Y = kukri Z (length), local X = kukri Y (height), local Z = kukri X (thickness)
+  function kukriFP() {
+    if (!kukri) return null;
+    const g = kukri.clone(), s = 3.8, R = new THREE.Matrix4().set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
+    const M = new THREE.Matrix4().makeTranslation(0, -0.67, 0).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(R).multiply(new THREE.Matrix4().makeTranslation(0, -0.044, 0.075));
+    const out = new THREE.Group(); g.children.forEach(m => { const c = m.clone(); c.geometry = m.geometry.clone().applyMatrix4(M); c.castShadow = false; c.frustumCulled = false; out.add(c); });
+    return out;
+  }
   function tantoModel() {
     if (tantoTpl) return tantoTpl.clone();
     const g = new THREE.Group(), mat = (o) => BV.mat(o);
@@ -482,9 +499,11 @@ BV.Real = (function () {
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
     tantoTpl = g; return g.clone();
   }
-  function swapTanto(inner) {
+  function swapTanto(inner, kind) {
     const node = inner.getObjectByName('knife'); if (!node) return;
     const src = node.children.find(o => o.isMesh); if (!src) return;
+    if (kind === 'kukri') { const t = kukriFP(); if (!t) return; src.visible = false;
+      t.position.copy(src.position).multiplyScalar(0.82); t.quaternion.copy(src.quaternion); t.rotateY(Math.PI / 2); t.scale.copy(src.scale).multiplyScalar(0.82); node.add(t); return; }
     src.visible = false;
     // shown flat side to the camera (the pack holds its blade edge-on) and at combat-knife size, handle kept in the grip
     const t = tantoModel(); t.position.copy(src.position).multiplyScalar(0.82); t.quaternion.copy(src.quaternion); t.rotateY(Math.PI / 2); t.scale.copy(src.scale).multiplyScalar(0.82); node.add(t);
@@ -527,7 +546,7 @@ BV.Real = (function () {
           return swapOnto(inner, gaussTpl, { s: 2.0 / L, src: [cx, cy - 0.12 * H, b.min.z + 0.5 * L], dst: [0, 0.12, 0.33], muzzle: [cx, cy + 0.02 * H, b.max.z] }); })()
       : c.swap === 'awm' && awm ? swapOnto(inner, awm, { s: 76, src: [0, -0.037, 0.135], dst: [0, 5.778, 18.468], muzzle: [0, 0.052, 0.992],
           rules: [[/bolt/, 'bolt'], [/mag|cartridgebkd001/, 'clip'], [/cartridgebkd002/, 'bullet']] }) : null;
-    if (c.swap === 'tanto') swapTanto(inner);
+    if (c.swap === 'tanto' || c.swap === 'kukri') swapTanto(inner, c.swap);
     const coltInfo = c.swap === 'colt' && colt ? swapColt(inner) : c.swap === 'ar15' && ar15 ? swapAR(inner) : null;
     const mixer = new THREE.AnimationMixer(inner), actions = {};
     for (const k in D.clips) actions[k] = mixer.clipAction(D.clips[k]);
@@ -1009,5 +1028,5 @@ BV.Real = (function () {
     const extra = team === 'VANGUARD' ? ['char_swat', 'char_swat2'] : ['char_merc'];   // stalker held back until its boots skin cleanly
     return base.concat(extra.filter(k => chars[k]).map(k => ({ scene: chars[k], id: k })));
   }
-  return { _packs: packs, characters, load, gun, akPack, fpPack, ensurePack, armsRig, thrownGrenade, cutterModel, placeCars, placeTrains, shieldModel: () => shieldTpl ? shieldTpl.clone() : null, placeOffice, hostageScene: (k) => hostages[k] || null, chargeModel, skyTexture, placeCity, dressMap, placeOutpost, placeWarehouse, get ready() { return ready; }, get soldier() { return soldier; }, get kit() { return kit; }, clips };
+  return { _packs: packs, characters, load, gun, akPack, fpPack, ensurePack, kukriModel: () => kukri ? kukri.clone() : null, armsRig, thrownGrenade, cutterModel, placeCars, placeTrains, shieldModel: () => shieldTpl ? shieldTpl.clone() : null, placeOffice, hostageScene: (k) => hostages[k] || null, chargeModel, skyTexture, placeCity, dressMap, placeOutpost, placeWarehouse, get ready() { return ready; }, get soldier() { return soldier; }, get kit() { return kit; }, clips };
 })();
