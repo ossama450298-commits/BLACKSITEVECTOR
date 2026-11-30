@@ -4828,7 +4828,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.6.0';
+BV.VERSION = '6.7.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -9595,6 +9595,7 @@ BV.CharModels = (function () {
       kitObj.scale.setScalar(1.15); kitObj.rotation.set(0, 0, Math.PI / 2 + 0.25); kitObj.visible = false; root.add(kitObj);
       kitObj.userData.hip = bones.Hips; } }   // placed every frame at the right hip (root space: x = right, y = up)
     const mats = [];
+    if (!BV.classic) { if (pick && pick.id === 'char_swat') smoothModel(model); var yr = modelYRange(model); }
     // per-instance materials; Raven gets a darker, earthier uniform tint
     const tint = V || !isBase || hostage ? null : new THREE.Color(0x8c7b66);   // new characters keep their own colours
     model.traverse(o => {
@@ -9603,6 +9604,7 @@ BV.CharModels = (function () {
       o.frustumCulled = false; o.castShadow = hiQ; o.receiveShadow = true;
       const fix = (m) => { const n = m.clone(); const skin = /skin|face|head|body_m|eye/i.test(n.name || ''); if (tint && !skin && n.color) n.color.multiply(tint);
         if (V && !hostage && (isBase ? /Topmat|Bottommat|Hatmat/i : /^Body\.|^material_7$|^Bottom$|Mail_Warrior_Material_1_(clothes|fabric|armor)/).test(n.name || '')   /* shirt and trousers; 'Body' alone is skin in Fuse models */) (isBase ? policeBlue : policeBlueTex)(n);   // hostages keep their own colours   // Vanguard: police-blue uniform (texture tint for imported characters)
+        if (!BV.classic) enhance(n, yr, !!(V && !hostage));
         n.userData.base = n.color ? n.color.clone() : null; mats.push(n); return n; };
       o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
     });
@@ -9766,15 +9768,120 @@ BV.CharModels = (function () {
   // police blue baked into a copy of the texture: no shader change, so the material stays a plain one
   // (a shared shader key on imported characters left a uniform undefined and aborted the frame's rendering)
   const blueCache = new Map();
+
+  /* ---------- v6.7 material pass for operators ----------
+     Every operator material gets: a physically sensible roughness for its kind (cloth, skin, hard
+     gear, glass), procedural micro-detail (fabric weave and folds, pores, scuffs) bump-mapped in the
+     shader from the bind-pose position (works without UVs: the SWAT model has none), dust on boots and
+     lower legs, and a faint rim light that separates the silhouette from the background. */
+  function modelYRange(model) {
+    let lo = Infinity, hi = -Infinity;
+    model.traverse(o => { if (o.isMesh && o.geometry) { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); lo = Math.min(lo, g.boundingBox.min.y); hi = Math.max(hi, g.boundingBox.max.y); } });
+    return isFinite(lo) && hi > lo ? [lo, hi] : [0, 1.8];
+  }
+  function kindOf(name) {
+    if (/glass|eyewear|^eyes?$|ai_eye|visor|lens/i.test(name)) return 'glass';
+    if (/skin|face|head|body_m|^bodymat$|^body$|flesh/i.test(name)) return 'skin';
+    if (/iron|metal|armor|helmet|hatmat|goggle|night_vis|accessor|elements|mask|pouch/i.test(name)) return 'hard';
+    return 'cloth';
+  }
+  const DETAIL_GLSL = `
+    varying vec3 vCharP; varying vec3 vCharN;
+    float chHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float chNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(chHash(i), chHash(i + vec3(1,0,0)), f.x), mix(chHash(i + vec3(0,1,0)), chHash(i + vec3(1,1,0)), f.x), f.y),
+                 mix(mix(chHash(i + vec3(0,0,1)), chHash(i + vec3(1,0,1)), f.x), mix(chHash(i + vec3(0,1,1)), chHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+    float chWeave(vec3 p, vec3 n){ vec3 w = abs(n); w /= (w.x + w.y + w.z + 1e-4);
+      vec3 q = p * 220.0;
+      float a = sin(q.y) * sin(q.z), b = sin(q.x) * sin(q.z), c = sin(q.x) * sin(q.y);
+      return (a * w.x + b * w.y + c * w.z) * 0.5 + 0.5; }`;
+  function enhance(m, yr, police) {
+    if (!m.isMeshStandardMaterial) return;
+    const kind = kindOf(m.name || '');
+    if (kind === 'cloth') { m.roughness = Math.max(m.roughness, m.roughnessMap ? 0.9 : 0.86); m.metalness = 0; }
+    else if (kind === 'skin') { m.roughness = m.roughnessMap ? m.roughness : 0.58; m.metalness = 0; }
+    else if (kind === 'hard') { if (!m.roughnessMap) m.roughness = Math.min(m.roughness, 0.55); }
+    else { m.roughness = 0.08; m.metalness = 0.2; }
+    m.envMapIntensity = kind === 'glass' ? 1.6 : kind === 'hard' ? 1.0 : 0.75;
+    // one shared program per base shader: every per-kind number is a uniform, not a #define
+    const K = { cloth: [1, 0.11, 0.55, 1, 0.08, 0.07], skin: [2, 0.04, 0.12, 0, 0.08, 0.07], hard: [3, 0.07, 0.3, 0.6, 0.22, 0.07], glass: [4, 0, 0, 0, 0, 0] }[kind];
+    const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+    const U = { chY: { value: new THREE.Vector2(yr[0], yr[1]) }, chK: { value: new THREE.Vector4(K[0], K[1], K[2], K[3]) }, chK2: { value: new THREE.Vector2(K[4], K[5]) } };
+    m.onBeforeCompile = (sh, r) => {
+      if (prev) prev.call(m, sh, r);
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCharP; varying vec3 vCharN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCharP = position; vCharN = normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 chY; uniform vec4 chK; uniform vec2 chK2;' + DETAIL_GLSL)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float chH = max(chY.y - chY.x, 1e-3);
+          vec3 chP = (vCharP - vec3(0.0, chY.x, 0.0)) / chH * 1.8;            // metres-ish, feet at 0
+          float chFold = chNoise(chP * 7.0) * 0.6 + chNoise(chP * 19.0) * 0.4;
+          float chFine = chK.x == 1.0 ? chWeave(chP, vCharN) : chNoise(chP * (chK.x == 2.0 ? 160.0 : 70.0));
+          chFine = mix(0.5, chFine, 1.0 - smoothstep(3.0, 9.0, length(vViewPosition)));   // no shimmer far away
+          float chHgt = (chFine * 0.0008 + chFold * 0.005) * chK.z;          // metres
+          diffuseColor.rgb *= 1.0 + (chFold - 0.5) * chK.y * 2.0;             // mottling and wear
+          float chDust = (1.0 - smoothstep(0.05, 0.62, chP.y)) * chK.w * (0.55 + 0.45 * chNoise(chP * 11.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.135, 0.105) * (0.7 + 0.6 * chFold), chDust * 0.42);`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = clamp(roughnessFactor + (chFine - 0.5) * chK2.x + chDust * 0.12, 0.04, 1.0);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {   // bump from the procedural height (screen-space derivatives)
+            vec3 chSx = dFdx(-vViewPosition), chSy = dFdy(-vViewPosition);
+            vec3 chR1 = cross(chSy, normal), chR2 = cross(normal, chSx);
+            float chDet = dot(chSx, chR1);
+            vec2 chD = vec2(dFdx(chHgt), dFdy(chHgt));
+            vec3 chG = sign(chDet) * (chD.x * chR1 + chD.y * chR2);
+            normal = normalize(abs(chDet) * normal - chG);
+          }`)
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+          {   // rim light: soft sky-coloured edge that keeps operators readable against busy backgrounds
+            float chNV = saturate(dot(normal, normalize(vViewPosition)));
+            float chRim = pow(1.0 - chNV, 4.0) * chK2.y;
+            reflectedLight.indirectDiffuse += chRim * mix(vec3(0.55, 0.62, 0.75), diffuseColor.rgb * 3.0, 0.5) * (0.4 + 0.6 * saturate(normal.y + 0.6));
+            if (chK.x == 2.0) { reflectedLight.directDiffuse *= vec3(1.06, 0.97, 0.93); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.06, 0.018, 0.012); }   // skin warmth
+          }`);
+    };
+    m.customProgramCacheKey = () => prevKey + '|op7';
+    m.needsUpdate = true;
+  }
+  /* faceted (flat-shaded) imports: smooth normals across edges sharper than 50° stay hard */
+  function smoothModel(model) {
+    model.traverse(o => {
+      if (!o.isMesh || !o.geometry || o.geometry.userData.smoothed) return;
+      const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal; if (!pos || !nor) return;
+      g.userData.smoothed = true;
+      const idx = g.index ? g.index.array : null, triN = idx ? idx.length / 3 : pos.count / 3;
+      const vi = (t, k) => idx ? idx[t * 3 + k] : t * 3 + k;
+      const fn = new Float32Array(pos.count * 3), groups = new Map(), key = (i) => Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4);
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), f = new THREE.Vector3();
+      const faceN = new Float32Array(triN * 3);
+      for (let t = 0; t < triN; t++) {
+        a.fromBufferAttribute(pos, vi(t, 0)); b.fromBufferAttribute(pos, vi(t, 1)); c.fromBufferAttribute(pos, vi(t, 2));
+        f.subVectors(c, b).cross(a.sub(b));   // area-weighted
+        faceN[t * 3] = f.x; faceN[t * 3 + 1] = f.y; faceN[t * 3 + 2] = f.z;
+        for (let k = 0; k < 3; k++) { const v = vi(t, k), kk = key(v); let L = groups.get(kk); if (!L) groups.set(kk, L = []); L.push(t); }
+      }
+      const out = new Float32Array(pos.count * 3), own = new THREE.Vector3(), acc = new THREE.Vector3(), cos = Math.cos(50 * Math.PI / 180);
+      for (let v = 0; v < pos.count; v++) {
+        own.fromBufferAttribute(nor, v).normalize(); acc.set(0, 0, 0);
+        for (const t of groups.get(key(v)) || []) { f.set(faceN[t * 3], faceN[t * 3 + 1], faceN[t * 3 + 2]); const l = f.length(); if (l > 0 && f.dot(own) / l >= cos) acc.add(f); }
+        if (acc.lengthSq() < 1e-12) acc.copy(own); acc.normalize();
+        out[v * 3] = acc.x; out[v * 3 + 1] = acc.y; out[v * 3 + 2] = acc.z;
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+    });
+  }
   function policeBlueTex(m) {
-    if (!m.map && m.color) { const l = m.color.r * 0.299 + m.color.g * 0.587 + m.color.b * 0.114; m.color.setRGB(0.04 + l * 0.30, 0.05 + l * 0.38, 0.09 + l * 0.62); return; }   // untextured (flat colour): same navy
+    if (!m.map && m.color) { const l = m.color.r * 0.299 + m.color.g * 0.587 + m.color.b * 0.114; const k = 0.12 + l * 0.6; m.color.setRGB(0.008 + k * 0.055, 0.011 + k * 0.07, 0.021 + k * 0.125); return; }   // untextured (flat colour): same navy
     const src = m.map; if (!src || !src.image) return;
     let t = blueCache.get(src.uuid);
     if (!t) {
       const img = src.image, w = img.width || 512, h = img.height || 512, c = document.createElement('canvas'); c.width = w; c.height = h;
       const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h); const d = g.getImageData(0, 0, w, h), a = d.data;
-      for (let i = 0; i < a.length; i += 4) { const l = (a[i] * 0.299 + a[i + 1] * 0.587 + a[i + 2] * 0.114) / 255;
-        a[i] = Math.min(255, (0.04 + l * 0.30) * 255); a[i + 1] = Math.min(255, (0.05 + l * 0.38) * 255); a[i + 2] = Math.min(255, (0.09 + l * 0.62) * 255); }   // dark police navy, keeps the texture's detail
+      // dark police navy in sRGB (the canvas is sRGB), keeps the texture's folds and seams
+      for (let i = 0; i < a.length; i += 4) { const l = 0.16 + 0.68 * (a[i] * 0.299 + a[i + 1] * 0.587 + a[i + 2] * 0.114) / 255;
+        a[i] = Math.min(255, (0.04 + l * 0.15) * 255); a[i + 1] = Math.min(255, (0.055 + l * 0.18) * 255); a[i + 2] = Math.min(255, (0.10 + l * 0.29) * 255); }
       g.putImageData(d, 0, 0);
       t = new THREE.CanvasTexture(c); t.encoding = src.encoding; t.flipY = src.flipY; t.wrapS = src.wrapS; t.wrapT = src.wrapT; t.anisotropy = src.anisotropy;
       blueCache.set(src.uuid, t);
@@ -9784,7 +9891,7 @@ BV.CharModels = (function () {
   function policeBlue(m) {
     m.onBeforeCompile = (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>',
-        '#include <map_fragment>\n  { float l = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = vec3(0.04, 0.05, 0.09) + vec3(l) * vec3(0.30, 0.38, 0.62); }');
+        '#include <map_fragment>\n  { float l = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); l = mix(0.32, l, 0.5); diffuseColor.rgb = vec3(0.010, 0.014, 0.027) + vec3(l) * vec3(0.068, 0.088, 0.155); }');
     };
     m.customProgramCacheKey = () => 'police-blue';
     if (m.color) m.color.setRGB(1, 1, 1);
