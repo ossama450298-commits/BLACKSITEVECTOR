@@ -6,7 +6,7 @@
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.5.1';
+BV.VERSION = '6.6.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -166,6 +166,8 @@ BV.DEFAULT_SETTINGS = {
   retroFilter: false,     // nearest-neighbour texture sampling
   showFps: false,
   effects: true,
+  ssao: true,             // v7: screen-space ambient occlusion (High / Ultra)
+  sunShafts: true,        // v7: volumetric sun shafts and glare
   viewBob: true,
   master: 0.8, sfx: 0.9, music: 0.5,
   sensitivity: 1.0,

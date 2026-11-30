@@ -18,6 +18,26 @@
   THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace('varying float fogDepth;', 'varying float fogDepth;\n\tvarying float vFogH;');
   THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n\tfloat fogFactor = smoothstep( fogNear, fogFar, fogDepth );\n\tfloat hFog = ( 1.0 - exp( - fogDepth * 0.02 ) ) * exp( - max( vFogH, 0.0 ) * 0.3 ) * 0.42;\n\tfogFactor = clamp( max( fogFactor, hFog ), 0.0, 1.0 );\n\tgl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );\n#endif';
   }
+  /* v7: aerial perspective. Distance fog thins with height above the eye (tall far buildings keep
+     their silhouettes and fade into the sky instead of turning into flat cut-outs), and the haze is
+     lit by the sun: warmer and brighter toward it. Constants are baked once the map's light is known. */
+  function atmosphereFog(sunDir, sunCol, k) {
+    if (BV.classic) return;
+    const f = (x) => x.toFixed(4), v3 = (a, b, c) => 'vec3(' + f(a) + ',' + f(b) + ',' + f(c) + ')';
+    THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying float fogDepth;\n\tvarying float vFogH;\n\tvarying vec3 vFogDir;\n#endif';
+    THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n\tfogDepth = - mvPosition.z;\n\tvFogH = dot( viewMatrix[1].xyz, mvPosition.xyz - viewMatrix[3].xyz );\n\tvFogDir = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n#endif';
+    THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\tvarying float fogDepth;\n\tvarying float vFogH;\n\tvarying vec3 vFogDir;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n#endif';
+    THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n' +
+      '\tvec3 fdir = vFogDir / max( length( vFogDir ), 1e-3 );\n' +
+      '\tfloat fx = max( fogDepth - fogNear, 0.0 ) / max( fogFar - fogNear, 1.0 ) * 1.75;\n' +
+      '\tfloat fogFactor = 1.0 - exp( - fx * fx );\n' +
+      '\tfogFactor *= mix( 1.0, exp( - max( vFogDir.y, 0.0 ) * 0.028 ), 0.62 );\n' +
+      '\tfloat hFog = ( 1.0 - exp( - fogDepth * 0.02 ) ) * exp( - max( vFogH, 0.0 ) * 0.3 ) * 0.42;\n' +
+      '\tfogFactor = clamp( max( fogFactor, hFog ), 0.0, 0.985 );\n' +
+      '\tfloat sunAmt = pow( max( dot( fdir, ' + v3(sunDir.x, sunDir.y, sunDir.z) + ' ), 0.0 ), 6.0 );\n' +
+      '\tvec3 fcol = fogColor * mix( vec3( 0.93, 0.97, 1.04 ), vec3( 1.0 ), 0.5 + 0.5 * sunAmt ) + ' + v3(sunCol.r * k, sunCol.g * k, sunCol.b * k) + ' * sunAmt;\n' +
+      '\tgl_FragColor.rgb = mix( gl_FragColor.rgb, fcol, fogFactor );\n#endif';
+  }
 
   /* ---------- renderer & scenes ---------- */
   let renderer;
@@ -73,7 +93,10 @@
   const dustN = 420, dustPos = new Float32Array(dustN * 3), dustSeed = new Float32Array(dustN);
   for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 24; dustPos[i * 3 + 1] = Math.random() * 6; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 24; dustSeed[i] = Math.random() * 100; }
   const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xfff0d0, size: 0.035, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  const dustTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffe6c0, map: dustTex, size: 0.045, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: true }));
   dust.frustumCulled = false; scene.add(dust); dust.visible = !BV.classic;
   let dustT = 0;
   function updateDust(dt) {
@@ -110,6 +133,23 @@
       E.water = water;
     }
   })();
+  // per-map strength of the sun shafts and of the sun glow in the haze (dusk/day strong, night subtle)
+  E.sunVisual = BV.Map.data.env && BV.Map.data.env.sunI !== undefined && BV.Map.data.env.sunI < 2 ? 0.12 : (BV.MAP_ID === 'meridian' ? 0.3 : 0.62);
+  atmosphereFog(sunDir, sun.color, E.sunVisual * 0.2);
+  // sun (or moon) disc + halo on the sky, aligned with the real light so shafts and glare have a source
+  if (!BV.classic) {
+    const night = E.sunVisual < 0.2;
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    if (night) { gr.addColorStop(0, 'rgba(235,240,255,1)'); gr.addColorStop(0.16, 'rgba(225,232,255,0.9)'); gr.addColorStop(0.2, 'rgba(150,170,220,0.18)'); gr.addColorStop(0.5, 'rgba(110,130,190,0.04)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); }
+    else { gr.addColorStop(0, 'rgba(255,252,240,1)'); gr.addColorStop(0.05, 'rgba(255,246,220,1)'); gr.addColorStop(0.08, 'rgba(255,214,150,0.55)'); gr.addColorStop(0.3, 'rgba(255,170,90,0.14)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); }
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    const tx = new THREE.CanvasTexture(c); tx.encoding = THREE.sRGBEncoding;
+    const sunDisc = E.sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, color: night ? 0x9aa6c0 : 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, transparent: true }));
+    sunDisc.scale.setScalar(night ? 26 : 150); sunDisc.renderOrder = -1; sunDisc.frustumCulled = false;
+    sunDisc.onBeforeRender = () => { sunDisc.position.copy(camera.position).addScaledVector(sunDir, 360); };
+    if (BV.MAP_ID !== 'meridian') scene.add(sunDisc);
+  }
   BV.timings.mapTotal = performance.now() - t0; const tEnv = performance.now();
   // image-based lighting: capture the level once into a prefiltered env map (modern style only)
   if (!BV.classic) try {
@@ -146,10 +186,10 @@
     scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
   }
   E.QUALITY = {
-    low:    { pr: 0.6,  shadow: 0,    far: 110, props: 0, lights: 0,  post: false, bloom: 0 },
-    medium: { pr: 0.8,  shadow: 1024, far: 160, props: 1, lights: 2,  post: false, bloom: 0.45 },
-    high:   { pr: 1.0,  shadow: 2048, far: 210, props: 2, lights: 8,  post: true,  bloom: 0.55 },
-    ultra:  { pr: 1.0,  shadow: 4096, far: 260, props: 2, lights: 12, post: true,  bloom: 0.6 }
+    low:    { pr: 0.6,  shadow: 0,    far: 110, props: 0, lights: 0,  post: false, bloom: 0,    ao: false, rays: false, sharpen: 0 },
+    medium: { pr: 0.8,  shadow: 1024, far: 160, props: 1, lights: 2,  post: true,  bloom: 0.45, ao: false, rays: true,  sharpen: 0.4 },
+    high:   { pr: 1.0,  shadow: 2048, far: 210, props: 2, lights: 8,  post: true,  bloom: 0.55, ao: true,  rays: true,  sharpen: 0.25 },
+    ultra:  { pr: 1.0,  shadow: 4096, far: 260, props: 2, lights: 12, post: true,  bloom: 0.6,  ao: true,  rays: true,  sharpen: 0.2 }
   };
   /* internal performance metrics: BV.stats() in the console */
   BV.stats = function () {
@@ -167,6 +207,9 @@
     if (lampLights.length !== nLights) setLampLights(nLights);
     BV.Props.setLevel(Q.props);
     post.mComp.uniforms.bloom.value = Q.bloom;
+    post.ao = !!Q.ao && post.hasDepth && s.ssao !== false; post.rays = !!Q.rays && post.hasDepth && s.sunShafts !== false;
+    post.sharpen = Q.sharpen || 0; post.rayStrength = E.sunVisual;
+    post.mComp.uniforms.rayColor.value.copy(sun.color);
     post.enabled = !BV.classic && Q.post && s.postfx !== false;
     document.getElementById('vignette').style.display = post.enabled || BV.classic ? 'none' : '';
     const shadowSize = BV.classic ? 0 : Q.shadow;
@@ -474,8 +517,9 @@
     if (post.enabled) {
       post.begin();
       renderer.render(scene, camera);
+      post.afterWorld(camera, sunDir);
       if (vm) { renderer.clearDepth(); renderer.render(vmScene, vmCamera); }
-      post.end(dt, 0);
+      post.end(dt, 0, vm);
     } else {
       renderer.setRenderTarget(null);
       renderer.clear();
