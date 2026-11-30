@@ -156,6 +156,12 @@ table.keys td:nth-child(odd) { color: var(--amber); white-space: nowrap; font-we
 .ico-ar { background: var(--steel); clip-path: polygon(50% 0, 100% 18%, 92% 70%, 50% 100%, 8% 70%, 0 18%); }
 #hud-br { position: absolute; right: 18px; bottom: 16px; text-align: right; }
 #hud-slots { display: flex; gap: 4px; justify-content: flex-end; margin-bottom: 6px; }
+#hud-nades { display: flex; gap: 4px; justify-content: flex-end; margin-bottom: 4px; flex-wrap: wrap; }
+#hud-nades:empty { display: none; }
+.nade { font-size: 11px; letter-spacing: 0.04em; padding: 2px 7px; background: rgba(12,14,11,0.55); color: var(--ink-dim); border: 1px solid transparent; }
+.nade.sel { border-color: rgba(214,164,63,0.5); color: var(--ink); }
+.nade.on { color: #1a1406; background: var(--amber); font-weight: 700; }
+.nade-hint { font-size: 10px; padding: 3px 4px; color: var(--amber); opacity: 0.85; }
 .slot { font-size: 12px; padding: 2px 7px; background: rgba(12,14,11,0.55); color: var(--ink-dim); }
 .slot.on { color: #1a1406; background: var(--amber); font-weight: 700; } .slot.empty { opacity: 0.3; }
 #hud-wname { font-size: 15px; color: var(--ink-dim); font-weight: 600; }

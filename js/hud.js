@@ -23,6 +23,9 @@ BV.HUD = (function () {
       'hud-notice', 'hud-progress', 'progress-label', 'progress-fill', 'crosshair', 'hitmarker', 'dmg-ind', 'flash-dmg', 'flash-white', 'scope',
       'charge-icon', 'hud-hint', 'death-msg', 'scoreboard', 'sb-a', 'sb-b', 'sb-sub', 'buymenu', 'buy-grid', 'buy-money', 'buy-status', 'training-stats', 'fps']
       .forEach(id => { el[id] = $(id); });
+    // grenade belt above the slot row: every grenade carried, the selected one highlighted
+    if (el['hud-slots'] && !$('hud-nades')) { const n = document.createElement('div'); n.id = 'hud-nades'; el['hud-slots'].parentNode.insertBefore(n, el['hud-slots']); }
+    el['hud-nades'] = $('hud-nades');
     buildBuyMenu();
   }
   function show(v) { el.hud.classList.toggle('hidden', !v); }
@@ -123,6 +126,13 @@ BV.HUD = (function () {
       return `<span class="slot${target.slot === s ? ' on' : ''}${has ? '' : ' empty'}">${s}</span>`;
     }).join('');
     set('slots', el['hud-slots'], slots, 'html');
+    {   // grenade belt: shows every type carried; with two or more, a hint that 4 (or the wheel) switches between them
+      const n = target.nades || {}, kinds = ['shard', 'flash', 'smoke'].filter(k => n[k] > 0);
+      const inNade = target.slot === 4;
+      let h = kinds.map(k => `<span class="nade${k === target.nadeSel ? (inNade ? ' on' : ' sel') : ''}">${BV.WEAPONS[k].name}${n[k] > 1 ? ' ×' + n[k] : ''}</span>`).join('');
+      if (kinds.length > 1 && inNade && target === game.player) h += '<span class="nade-hint">4 · next</span>';
+      set('nades', el['hud-nades'], h, 'html');
+    }
     // top bar: Vanguard on the left, Raven on the right
     set('lsc', el['tm-l-score'], String(g.score.VANGUARD)); set('rsc', el['tm-r-score'], String(g.score.RAVEN));
     set('lnm', el['tm-l-name'], 'VANGUARD' + (g.attackTeam === 'VANGUARD' ? ' · ATK' : ' · DEF'));
@@ -300,6 +310,7 @@ BV.HUD = (function () {
     if (d.kind === 'flash') return `Blinds whoever looks at it · max ${d.max}`;
     if (d.kind === 'smoke') return `Smoke screen · 15 s · blocks sight`;
     if (d.cls === 'grenade') return `Fragmentation · ${d.radius} m radius`;
+    if (d.cls === 'melee') return `Knife · ${d.damage} dmg · ${d.range} m reach · ${d.rate} s per swing`;
     if (d.team) return `${d.id === 'shade4' ? 'Police special · you can buy it on either team' : (d.team === 'VANGUARD' ? 'Vanguard' : 'Raven') + ' only'} · ${d.damage} dmg · ${Math.round(60 / d.rate)} rpm · ${d.mag}/${d.reserve}${d.silencer ? ' · suppressor' : ''}`;
     if (d.silencer) return `${d.damage} dmg · ${Math.round(60 / d.rate)} rpm · ${d.mag}/${d.reserve} · suppressor (right click)`;
     const rpm = Math.round(60 / d.rate);

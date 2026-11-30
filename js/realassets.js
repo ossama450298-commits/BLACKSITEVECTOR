@@ -280,7 +280,9 @@ BV.Real = (function () {
     lynx7:    { data: 'fp_sniper',  len: 1.12, gy: 0.5,  gz: 0.3,  clips: { fire: [0, 48], reload: [48, 96], reloadEmpty: [48, 147], idle: [147, 180], draw: [183, 200] } },
     bastion60: { data: 'fp_lmg',    len: 1.05, gy: 0.5,  gz: 0.3,  world: 'lmg', clips: { fire: [0, 9], reload: [27, 168], idle: [216, 249], draw: [252, 276], reloadEmpty: [294, 432] } },
     // knife: same convention as the AK pack (centimetres, +Z forward, right hand at about x -21, shoulders ~60 cm behind)
-    bladex:   { data: 'fp_knife', knife: true, fixedScale: 0.0085, place: [0.03, -0.13, -0.44], clips: { idle: [0, 39], attack1: [42, 60], attack2: [63, 81], attack3: [84, 120], draw: [123, 135] } }
+    bladex:   { data: 'fp_knife', knife: true, fixedScale: 0.0085, place: [0.03, -0.13, -0.44], clips: { idle: [0, 39], attack1: [42, 60], attack2: [63, 81], attack3: [84, 120], draw: [123, 135] } },
+    // Corvid-T: same arms and animations, the blade is swapped for a procedural tanto (swapTanto)
+    corvid:   { data: 'fp_knife', knife: true, swap: 'tanto', fixedScale: 0.0085, place: [0.03, -0.13, -0.44], clips: { idle: [0, 39], attack1: [42, 60], attack2: [63, 81], attack3: [84, 120], draw: [123, 135] } }
   };
   function prepPack(g, c) {
     if (c.tune) g.scene.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { for (const [re, col] of c.tune) if (re.test(m.name || '') && m.color) m.color.setRGB(col[0], col[1], col[2]); }); });
@@ -453,6 +455,40 @@ BV.Real = (function () {
     return new THREE.Vector3(74.6, -1.47, 0).applyMatrix4(new THREE.Matrix4().copy(B.base.matrixWorld).invert().multiply(inner.matrixWorld).multiply(T));
   }
   const EAGER_PACKS = new Set(['fp_pistol', 'fp_knife']), pending = {};
+  /* Corvid-T tanto, built in the frame of the pack's own knife mesh (long axis +Y from the pommel at -1 to the
+     tip at about +1, spine toward +X, edge toward -X, thickness along Z) so it sits in the same hand pose */
+  let tantoTpl = null;
+  function tantoModel() {
+    if (tantoTpl) return tantoTpl.clone();
+    const g = new THREE.Group(), mat = (o) => BV.mat(o);
+    const coat = mat({ color: 0x17191b, roughness: 0.42, metalness: 0.65 }), edge = mat({ color: 0xc9cdd2, roughness: 0.22, metalness: 1.0 });
+    const g10 = mat({ color: 0x3a4030, roughness: 0.82, metalness: 0 }), dark = mat({ color: 0x0e0f10, roughness: 0.5, metalness: 0.7 });
+    // blade: flats are the black coating, sides and bevels (the ground edge) bright steel
+    const sh = new THREE.Shape();
+    [[0.04, -0.3], [0.04, 0.93], [0.03, 1.0], [-0.04, 0.8], [-0.052, 0.74], [-0.052, -0.18], [-0.035, -0.24], [-0.035, -0.3]].forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y));
+    const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.014, bevelEnabled: true, bevelThickness: 0.009, bevelSize: 0.022, bevelSegments: 2, curveSegments: 2 });
+    bg.translate(0, 0, -0.007); bg.computeVertexNormals();
+    g.add(new THREE.Mesh(bg, [coat, edge]));
+    // fuller line along the spine
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.6, 0.034), dark); fl.position.set(0.012, 0.25, 0); g.add(fl);
+    // guard
+    const gd = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.05, 0.075), dark); gd.position.set(-0.005, -0.33, 0); g.add(gd);
+    // handle: elliptical G10 slab with finger grooves, then the pommel with a glass breaker
+    const hg = new THREE.CylinderGeometry(0.058, 0.064, 0.64, 18, 1); hg.scale(1.15, 1, 0.72);
+    const h = new THREE.Mesh(hg, g10); h.position.y = -0.675; g.add(h);
+    for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.008, 6, 18), dark); r.rotation.x = Math.PI / 2; r.scale.set(1.15, 0.72, 1); r.position.y = -0.42 - i * 0.085; g.add(r); }
+    const pm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.09), dark); pm.position.y = -1.02; g.add(pm);
+    const br = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.06, 4), edge); br.position.y = -1.08; br.rotation.x = Math.PI; g.add(br);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+    tantoTpl = g; return g.clone();
+  }
+  function swapTanto(inner) {
+    const node = inner.getObjectByName('knife'); if (!node) return;
+    const src = node.children.find(o => o.isMesh); if (!src) return;
+    src.visible = false;
+    // shown flat side to the camera (the pack holds its blade edge-on) and at combat-knife size, handle kept in the grip
+    const t = tantoModel(); t.position.copy(src.position).multiplyScalar(0.82); t.quaternion.copy(src.quaternion); t.rotateY(Math.PI / 2); t.scale.copy(src.scale).multiplyScalar(0.82); node.add(t);
+  }
   /* load a weapon's first-person pack on demand; returns a promise while it loads, null if there is nothing to load */
   function ensurePack(id) {
     if (id === 'arx17') {
@@ -491,6 +527,7 @@ BV.Real = (function () {
           return swapOnto(inner, gaussTpl, { s: 2.0 / L, src: [cx, cy - 0.12 * H, b.min.z + 0.5 * L], dst: [0, 0.12, 0.33], muzzle: [cx, cy + 0.02 * H, b.max.z] }); })()
       : c.swap === 'awm' && awm ? swapOnto(inner, awm, { s: 76, src: [0, -0.037, 0.135], dst: [0, 5.778, 18.468], muzzle: [0, 0.052, 0.992],
           rules: [[/bolt/, 'bolt'], [/mag|cartridgebkd001/, 'clip'], [/cartridgebkd002/, 'bullet']] }) : null;
+    if (c.swap === 'tanto') swapTanto(inner);
     const coltInfo = c.swap === 'colt' && colt ? swapColt(inner) : c.swap === 'ar15' && ar15 ? swapAR(inner) : null;
     const mixer = new THREE.AnimationMixer(inner), actions = {};
     for (const k in D.clips) actions[k] = mixer.clipAction(D.clips[k]);

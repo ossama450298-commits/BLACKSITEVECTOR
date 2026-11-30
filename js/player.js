@@ -67,9 +67,21 @@ BV.Player = (function () {
     }
     if (inp.pressed('KeyQ')) game.switchSlot(p, p.prevSlot);
     if (inp.mouse.wheel) {
-      const order = [1, 2, 3, 4, 5].filter(sl => p.inv[sl] && (sl !== 4 || p.hasGrenade()));
-      let i = order.indexOf(p.slot); i = (i + (inp.mouse.wheel > 0 ? 1 : -1) + order.length) % order.length;
-      game.switchSlot(p, order[i]);
+      // every grenade type is its own step on the wheel
+      const order = [];
+      for (const sl of [1, 2, 3, 4, 5]) { if (!p.inv[sl]) continue;
+        if (sl === 4) { for (const k of ['shard', 'flash', 'smoke']) if (p.nades && p.nades[k] > 0) order.push([4, k]); }
+        else order.push([sl, null]); }
+      if (order.length) {
+        let i = order.findIndex(([sl, k]) => sl === p.slot && (sl !== 4 || k === p.nadeSel));
+        i = (i + (inp.mouse.wheel > 0 ? 1 : -1) + order.length) % order.length;
+        const [sl, k] = order[i];
+        if (sl === 4) {
+          if (k !== p.nadeSel) { p.nadeSel = k; p.syncNades(); }
+          if (p.slot === 4) { game.engine.viewmodel.equip(p.weapon.def, p.team); BV.HUD.notice(p.weapon.def.name, '', 0.8); }
+          else game.switchSlot(p, 4);
+        } else game.switchSlot(p, sl);
+      }
     }
     // right click with a suppressed pistol: screw the suppressor on / off
     if (inp.mouse.rightPressed && w && w.def.silencer && !p.reloading && p.switchT <= 0 && !(p.silT > 0)) {

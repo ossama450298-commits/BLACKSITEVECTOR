@@ -410,6 +410,13 @@ BV.Models = (function () {
         prof(g, [[0.055, -0.016], [0.2, -0.012], [0.24, 0.006], [0.2, 0.02], [0.055, 0.018]], 0.006, Br);             // blade
         prof(g, [[0.09, 0.012], [0.19, 0.012], [0.19, 0.016], [0.09, 0.016]], 0.007, D);
         muzzle.position.set(0, 0, -0.24); break;
+      case 'tanto':   // Corvid-T: black coated tanto blade with a bright edge, olive G10 handle
+        prof(g, [[-0.1, -0.017], [0.035, -0.017], [0.035, 0.017], [-0.1, 0.017], [-0.11, 0.0]], 0.028, O);          // handle
+        for (let i = 0; i < 5; i++) prof(g, [[-0.09 + i * 0.024, -0.019], [-0.084 + i * 0.024, -0.019], [-0.084 + i * 0.024, 0.019], [-0.09 + i * 0.024, 0.019]], 0.03, D);
+        prof(g, [[0.035, -0.024], [0.048, -0.024], [0.048, 0.022], [0.035, 0.022]], 0.03, D);                         // guard
+        prof(g, [[0.048, -0.016], [0.215, -0.016], [0.25, 0.016], [0.048, 0.016]], 0.006, D);                         // blade (tanto point)
+        prof(g, [[0.05, -0.018], [0.215, -0.018], [0.252, 0.016], [0.246, 0.016], [0.212, -0.013], [0.05, -0.013]], 0.007, Br);   // bright edge
+        muzzle.position.set(0, 0, -0.25); break;
       case 'grenade': {
         const s = new THREE.Mesh(new THREE.SphereGeometry(0.042, 14, 10), O); s.scale.set(1, 1.15, 1); s.castShadow = true; g.add(s);
         for (let i = -1; i <= 1; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.043 - Math.abs(i) * 0.008, 0.003, 4, 16), D); r.rotation.x = Math.PI / 2; r.position.y = i * 0.022; g.add(r); }
@@ -481,7 +488,7 @@ BV.Models = (function () {
 
   /* extra detail common to firearms: trigger guard + muzzle device */
   function detailGun(model, res) {
-    if (model === 'knife' || model === 'grenade') return res;
+    if (model === 'knife' || model === 'tanto' || model === 'grenade') return res;
     const g = res.group;
     const tg = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.004, 6, 14, Math.PI), M.dark());
     tg.rotation.set(0, Math.PI / 2, Math.PI); tg.position.set(0, -0.012, -0.02); g.add(tg);
