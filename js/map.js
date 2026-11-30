@@ -38,6 +38,31 @@ BV.Map = (function () {
   function crate(x, z, s, h, mat, y) { B(x - s / 2, z - s / 2, x + s / 2, z + s / 2, y || 0, (y || 0) + (h || s), mat || 'crate'); }
   function barrel(x, z) { cyls.push({ x, z, r: 0.42, h: 1.15, mat: 'barrel' }); B(x - 0.42, z - 0.42, x + 0.42, z + 0.42, 0, 1.15, 'barrel', { solid: true, faces: [] }); }
   function lamp(x, y, z, r, i, warm) { lamps.push({ x, y, z, r, i, c: warm === 'white' ? [1.0, 0.96, 0.9] : warm === false ? [0.55, 0.75, 1.0] : [1.0, 0.72, 0.38] }); }
+  /* v6.13 shared set dressing: collision box (rotated by quarter turns) + a model drawn by DRESS */
+  const lastLamp = (o) => Object.assign(lamps[lamps.length - 1], o);
+  const solidAt = (x, z, ry, hx, hz, h) => { const sw = Math.abs(Math.sin(ry || 0)) > 0.5, ax = sw ? hz : hx, az = sw ? hx : hz; B(x - ax, z - az, x + ax, z + az, 0, h, 'metal', { faces: [] }); };
+  const X = {
+    post(x, z, hx, hz, y, r, i) { B(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 0, y + 0.3, 'trim', { faces: [] }); props.push({ type: 'lamppost', x, z, hx, hz, h: y + 0.3 }); lamp(hx, y, hz, r || 13, i || 0.72); },
+    mast(x, z, dx, dz, i) { B(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 0, 9.4, 'trim', { faces: [] }); props.push({ type: 'mast', x, z, dx, dz, h: 9.4 }); lamp(x + dx * 1.4, 8.6, z + dz * 1.4, 17, i || 0.8, 'white'); lastLamp({ noFix: true }); beacons.push([x, 9.75, z]); },
+    wall(x, y, z, r, i) { lamp(x, y, z, r || 5.5, i || 0.55); lastLamp({ wall: true }); },
+    exit(x, y, z, ax) { lamp(x, y, z, 4, 0.3, false); lastLamp({ exit: true, ax: ax || 'z' }); },
+    festoon(a, b, sag) { props.push({ type: 'festoon', a, b, sag }); for (const t of [0.25, 0.5, 0.75]) { lamp(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * Math.sin(t * Math.PI) - 0.2, a[2] + (b[2] - a[2]) * t, 6, 0.28); lastLamp({ noFix: true, fest: true }); } },
+    dumpster(x, z, ry) { solidAt(x, z, ry, 1.05, 0.68, 1.32); props.push({ type: 'dumpster', x, z, ry: ry || 0 }); },
+    forklift(x, z, ry) { solidAt(x, z, ry, 0.65, 1.65, 2.2); props.push({ type: 'forklift', x, z: z, ry: ry || 0 }); },
+    generator(x, z, ry) { solidAt(x, z, ry, 1.5, 0.88, 1.75); props.push({ type: 'generator', x, z, ry: ry || 0 }); },
+    drum(x, z) { B(x - 0.7, z - 0.82, x + 0.7, z + 0.82, 0, 1.5, 'crate', { faces: [] }); props.push({ type: 'drum', x, z }); },
+    pipes(x0, x1, z) { B(x0 - 0.2, z - 0.88, x1 + 0.2, z + 0.88, 0, 0.95, 'metal', { faces: [] }); props.push({ type: 'pipes', x0, x1, z }); },
+    rack(x0, x1, z0, z1) { B(x0, z0, x1, z1, 0, 2.8, 'metal', { faces: [] }); props.push({ type: 'rack', x0, x1, z0, z1 }); },
+    bench(x0, x1, z0, z1, side) { B(x0, z0, x1, z1, 0, 0.95, 'metal', { faces: [] }); props.push({ type: 'bench', x0, x1, z0, z1, side: side || 1 }); },
+    signal(x, z, ry) { B(x - 0.15, z - 0.15, x + 0.15, z + 0.15, 0, 4.6, 'trim', { faces: [] }); props.push({ type: 'signal', x, z, ry: ry || 0 }); },
+    laundry(a, b) { props.push({ type: 'laundry', a, b }); },
+    plant(x, z) { B(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0, 1.2, 'crate', { faces: [] }); props.push({ type: 'plant', x, z }); },
+    vending(x, z, ry) { solidAt(x, z, ry, 0.55, 0.42, 1.9); props.push({ type: 'vending', x, z, ry: ry || 0 }); },
+    cooler(x, z) { B(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 0, 1.4, 'crate', { faces: [] }); props.push({ type: 'cooler', x, z }); },
+    printer(x, z, ry) { solidAt(x, z, ry, 0.4, 0.35, 1.05); props.push({ type: 'printer', x, z, ry: ry || 0 }); },
+    board(x, z, ry, w) { props.push({ type: 'board', x, z, ry: ry || 0, w: w || 2.4 }); },
+    roofTank(x, y, z) { cyls.push({ x, z, r: 0.75, h: 1.3, y, mat: 'tank' }); }
+  };
 
   /* ---------------- geometry definition ---------------- */
   function defineSector17() {
@@ -358,6 +383,16 @@ BV.Map = (function () {
     for (const [x, z] of [[-48, -30], [-24, -28], [0, -28], [24, -28], [-40, 0], [-18, -12], [6, -12], [30, 0], [-30, 18], [-4, 18], [22, 18], [-50, 34], [14, 38], [58, 0], [58, 28]]) post(x, z);
     lamp(-12, 14, -37, 22, 1.2, 'white'); lamp(44, 14, -37, 22, 1.2, 'white');   // white crane floodlights (blue ones read as Vanguard)
     lamp(36, 6.5, 28, 12, 1.0); lamp(48, 6.5, 28, 12, 1.0); lamp(36, 6.5, 38, 12, 1.0); lamp(48, 6.5, 38, 12, 1.0);
+    /* ---- v6.13: more lights and set dressing ---- */
+    for (const cx of [-12, 44]) { beacons.push([cx, 18.45, -24.2], [cx, 18.45, -59.8]); for (const lx of [cx - 5, cx + 5]) beacons.push([lx, 16.85, -42], [lx, 16.85, -32]); }
+    X.mast(-61, -30, 0.8, 0.6); X.mast(-61, 34, 0.8, -0.6); X.mast(61, 41, -0.8, -0.6);
+    X.wall(41, 4.7, 21.75, 7, 0.6); X.wall(29.75, 4.7, 29.5, 7, 0.6); X.wall(54.25, 4.7, 35, 7, 0.6);          // warehouse doors
+    X.wall(-13, 3.0, 27.75, 6, 0.55); X.wall(-5.75, 3.0, 34, 6, 0.55); X.wall(-39.75, 2.6, -12, 5, 0.5);        // offices, guard booth
+    X.exit(30.6, 3.5, 29.5, 'z'); X.exit(53.4, 3.5, 35, 'z');
+    X.rack(31, 37, 42.7, 43.95); X.rack(39.5, 43.5, 42.7, 43.95); X.bench(52.5, 53.45, 23.2, 26.4, 1);           // warehouse inside
+    X.forklift(59.5, 39.8, 0); X.forklift(36, 21, Math.PI / 2);
+    X.dumpster(-20.72, 33, Math.PI / 2); X.dumpster(-23, 39.3, 0);
+    X.generator(34, -43.05, 0); X.drum(-30, -42.8); X.pipes(-46, -40, 43.05); X.drum(-37, 43.1);
     // navigation grid: points every 3 m clear of solid boxes, plus the doors
     const free = (x, z) => !boxes.some(b => b.solid && x > b.min[0] - 0.7 && x < b.max[0] + 0.7 && z > b.min[2] - 0.7 && z < b.max[2] + 0.7 && b.min[1] < 1.8 && b.max[1] > 0.2);
     const wp = [];
@@ -459,6 +494,17 @@ BV.Map = (function () {
     for (const [x, z] of [[-60, -18], [-20, 18], [20, -18], [60, 18], [90, -6]]) mast(x, z);
     lamp(64, 6.5, -64, 14, 1.0); lamp(82, 6.5, -64, 14, 1.0); lamp(64, 6.5, -48, 14, 1.0); lamp(82, 6.5, -48, 14, 1.0);   // inside A
     lamp(60, 4.6, 43, 12, 1.0); lamp(76, 4.6, 43, 12, 1.0); lamp(92, 4.6, 43, 12, 1.0);                                // canopy B
+    /* ---- v6.13: more lights and set dressing ---- */
+    for (const [x, z] of [[-60, -18], [-20, 18], [20, -18], [60, 18], [90, -6]]) beacons.push([x, 16.6, z]);
+    for (const [x, z, ry] of [[-62, -21.7, 0], [-62, 2.3, 0], [62, 21.7, Math.PI], [62, -2.3, Math.PI], [40, 14.3, Math.PI], [-36, -9.7, 0]]) X.signal(x, z, ry);
+    X.wall(53.7, 5.0, -57, 7, 0.6); X.wall(72, 5.0, -39.7, 7, 0.6); X.wall(75, 3.3, 55.7, 6, 0.55);
+    X.wall(-46, 3.3, -53.7, 6, 0.55); X.wall(-20, 3.3, 49.7, 6, 0.55); X.wall(-83.7, 3.3, -52, 6, 0.55); X.wall(-85.7, 3.3, 52, 6, 0.55);
+    X.exit(54.6, 3.8, -57, 'z'); X.exit(72, 3.8, -40.6, 'x');
+    X.forklift(64, -44.6, Math.PI / 2); X.rack(56, 61, -71.45, -70.2); X.bench(91.0, 91.45, -70, -66, 1);       // shed A
+    X.bench(-55.55, -54.6, -66.5, -62.5, -1); X.rack(-50, -44, -69.6, -68.35); X.generator(-38.5, -68.5, 0);  // maintenance shed
+    X.generator(-110.2, -40, Math.PI / 2); X.pipes(-30, -24, -76.9); X.drum(-20, -77.0); X.drum(-18.4, -77.0);
+    X.dumpster(91.45, 64, Math.PI / 2); X.dumpster(-8.6, 58, Math.PI / 2);
+    for (const x of [57, 67, 77, 87]) X.festoon([x, 4.8, 38.2], [x + 10, 4.8, 38.2], 0.6);
     // ---- navigation grid: every 3 m clear of solid boxes, plus the doors
     const free = (x, z) => !boxes.some(b => b.solid && x > b.min[0] - 0.7 && x < b.max[0] + 0.7 && z > b.min[2] - 0.7 && z < b.max[2] + 0.7 && b.min[1] < 1.8 && b.max[1] > 0.2);
     const wp = [];
@@ -564,6 +610,16 @@ BV.Map = (function () {
     crate(38, -24, 1.6, 1.6); crate(39.6, -24, 1.6, 1.6); crate(38.8, -24, 1.5, 1.5, 'crate', 1.6); crate(40, 25, 4.2, 1.5, 'container');
     crate(-4, 28, 1.6, 1.6); barrel(2, 26); barrel(2.8, 26.8); crate(-20, 29, 4.2, 1.5, 'container');
     crate(-44, -12, 1.6, 1.6); crate(-44, 10, 1.6, 1.6, 'crateMil'); barrel(-41, -20); barrel(-41, 20);
+    /* ---- v6.13: office details, exit signs, outside lights and clutter ---- */
+    X.plant(23.3, -7.6); X.plant(23.3, 7.6); X.plant(12.7, 7.6); X.plant(-35.4, -21.4); X.plant(-35.4, 21.4); X.plant(-11.4, -2.7); X.plant(11.3, -21.3);
+    X.vending(0.5, 2.6, 0); X.cooler(-9.6, 2.6); X.cooler(13.4, -9.6); X.printer(10.9, -4.2, -Math.PI / 2); X.printer(-28.6, 2.7, -Math.PI / 2);
+    X.board(-27.83, -18.5, Math.PI / 2, 2.6); X.board(-10.17, 12.5, -Math.PI / 2, 2.0); X.board(-6, -21.83, 0, 2.4);
+    X.exit(23.75, 2.75, 0, 'z'); X.exit(-35.75, 2.75, 0, 'z'); X.exit(3.25, 2.75, -21.75, 'x'); X.exit(-4.25, 2.75, 21.75, 'x');
+    X.post(47.6, -18, 46.4, -18, 5.6); X.post(47.6, 18, 46.4, 18, 5.6); X.post(-30, -35.6, -30, -34.4, 5.6); X.post(14, 33.6, 14, 32.4, 5.6);
+    X.wall(24.3, 2.9, 4.2, 6, 0.6); X.wall(24.3, 2.9, -4.2, 6, 0.6); X.wall(-36.3, 2.9, 2.6, 6, 0.6); X.wall(3.25, 2.9, -22.3, 6, 0.55); X.wall(-4.25, 2.9, 22.3, 6, 0.55);
+    X.dumpster(-12, 33.25, Math.PI); X.dumpster(26, 33.25, Math.PI); X.generator(-49.1, 25.5, Math.PI / 2); X.drum(-48.5, -30);
+    for (const [x, z] of [[-26, -14], [-6, -12], [10, 14], [-20, 4]]) props.push({ type: 'roofbox', x, z, y: H + 0.6 });
+    cyls.push({ x: 18, z: -18, r: 0.05, h: 5, y: H + 0.6, mat: 'vpipe' }); beacons.push([18, H + 5.65, -18]);
     // navigation grid (2 m) over every free cell
     const free = (x, z) => !boxes.some(b => b.solid && x > b.min[0] - 0.45 && x < b.max[0] + 0.45 && z > b.min[2] - 0.45 && z < b.max[2] + 0.45 && b.min[1] < 1.8 && b.max[1] > 0.2);
     const wp = []; for (let x = -48; x <= 46; x += 2) for (let z = -34; z <= 32; z += 2) if (free(x, z)) wp.push([x, z]);
@@ -647,6 +703,15 @@ BV.Map = (function () {
     B(36.9, 40.9, 37.1, 41.1, 0, 11, 'metal', { solid: false });   // radio mast
     // Raven dunes (west) and Vanguard camp (east) cover
     sandbags(-52, -18, -48, -16.7); crate(-50, 16, 1.6, 1.6); sandbags(52, -16, 56, -14.7); crate(57, 14, 1.6, 1.6, 'crateMil');
+    /* ---- v6.13: rooftop water tanks, washing lines, market lanterns, outpost generator and mast ---- */
+    for (const [x0, z0, x1, z1, h] of [[-44, -40, -32, -27, 5], [-12, -41, 0, -28, 6], [6, -43, 18, -30, 5], [-24, -24, -13, -9, 5.5], [13, -24, 24, -8, 5], [-40, 9, -28, 20, 5], [-4, 10, 10, 22, 6], [-44, 30, -30, 44, 5], [-4, 30, 12, 44, 5]])
+      X.roofTank(x0 + (x1 - x0) * 0.7, h + 0.35, z0 + (z1 - z0) * 0.3);
+    X.laundry([-4, 3.9, -28.05], [-3, 3.9, -21.95]); X.laundry([15, 3.7, -29.95], [16, 3.7, -24.05]); X.laundry([-15, 3.6, 22.05], [-14, 3.6, 27.95]); X.laundry([4, 4.1, 22.05], [5, 4.1, 29.95]);
+    X.laundry([-34, 3.6, -26.95], [-33, 3.6, -22.05]); X.laundry([20, 3.6, 20.05], [21, 3.6, 33.95]);
+    for (const [x, z] of [[36, -36], [42, -30], [48, -38]]) { lamp(x, 2.3, z, 6, 0.55); }
+    X.festoon([-16, 4.0, -8.95], [-15, 3.8, 7.95], 0.8); X.festoon([3, 3.9, -8.95], [4, 4.2, 9.95], 0.8);
+    X.generator(35, 43.05, 0); X.mast(52.6, 43.4, -0.7, -0.7, 0.5); beacons.push([37, 11.15, 41]);
+    X.drum(59, -20); barrel(-60.8, -20); barrel(-60.8, -18.9); barrel(60.8, 21); barrel(23, -6.5);
     // navigation grid
     const free = (x, z) => !boxes.some(b => b.solid && x > b.min[0] - 0.7 && x < b.max[0] + 0.7 && z > b.min[2] - 0.7 && z < b.max[2] + 0.7 && b.min[1] < 1.8 && b.max[1] > 0.2);
     const wp = []; for (let x = -60; x <= 60; x += 3) for (let z = -42; z <= 42; z += 3) if (free(x, z)) wp.push([x, z]);
@@ -1072,7 +1137,7 @@ BV.Map = (function () {
     for (const L of lamps) {
       if (L.sky || L.fest) continue;
       if (L.exit) {   // green emergency light box on the tunnel wall
-        const f = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.5), new THREE.MeshBasicMaterial({ color: 0x5cff8a, toneMapped: false }));
+        const f = new THREE.Mesh(L.ax === 'x' ? new THREE.BoxGeometry(0.5, 0.2, 0.16) : new THREE.BoxGeometry(0.16, 0.2, 0.5), new THREE.MeshBasicMaterial({ color: 0x5cff8a, toneMapped: false }));
         f.position.set(L.x, L.y, L.z); lampGroup.add(f); gp.push(L.x, L.y, L.z); gc.push(0.3, 1, 0.5); continue;
       }
       if (L.wall) {   // caged bulkhead on a short bracket
@@ -1237,7 +1302,7 @@ BV.Map = (function () {
         cyl(g, steel(), 0.1, 0.08, 0.12, 1.1, 2.37, -0.4, 0, 0, 8);
         const ledM = new THREE.MeshBasicMaterial({ color: 0x40ff60, toneMapped: false });
         box(g, ledM, 0.05, 0.05, 0.02, 0.62, 1.12, 0.825);
-        g.position.set(p.x, 0, p.z); return g;
+        g.position.set(p.x, 0, p.z); g.rotation.y = p.ry || 0; return g;
       },
       drum(p) {
         const g = new THREE.Group(), w = mm('drumw', { color: 0x7a5a36, roughness: 0.85 });
@@ -1269,13 +1334,80 @@ BV.Map = (function () {
         const g = new THREE.Group(), m = mm('rackB', { color: 0x2d4f86, roughness: 0.5, metalness: 0.5 }), o = mm('rackO', { color: 0xd06a1a, roughness: 0.5, metalness: 0.4 });
         const W = p.x1 - p.x0, cz = (p.z0 + p.z1) / 2, D = p.z1 - p.z0;
         for (let x = p.x0 + 0.05; x <= p.x1; x += W / 2 - 0.05) for (const z of [p.z0 + 0.05, p.z1 - 0.05]) box(g, m, 0.08, 2.8, 0.08, x, 1.4, z);
-        const cr = [BV.Textures.make('crate'), BV.Textures.make('crateMil')];
+        const cr = [BV.Textures.make('crate'), BV.Textures.make('crateMil')].map(t => t || null);
         for (const y of [0.12, 1.35, 2.55]) {
           box(g, o, W, 0.1, 0.06, (p.x0 + p.x1) / 2, y, p.z0 + 0.05); box(g, o, W, 0.1, 0.06, (p.x0 + p.x1) / 2, y, p.z1 - 0.05);
           if (y > 2.5) continue;
-          for (let x = p.x0 + 0.7; x < p.x1 - 0.5; x += 1.45) { const s = 0.75 + ((x * 7.3) % 0.35); box(g, mm('cr' + (x | 0) % 2, { map: cr[(x | 0) % 2], roughness: 0.8 }), s * 1.2, s, D * 0.8, x, y + 0.05 + s / 2, cz); }
+          for (let x = p.x0 + 0.7; x < p.x1 - 0.5; x += 1.45) { const s = 0.75 + ((x * 7.3) % 0.35); box(g, mm('cr' + (x | 0) % 2, cr[(x | 0) % 2] ? { map: cr[(x | 0) % 2], roughness: 0.8 } : { color: (x | 0) % 2 ? 0x4f5a3c : 0x8a6a42, roughness: 0.8 }), s * 1.2, s, D * 0.8, x, y + 0.05 + s / 2, cz); }
         }
         return g;
+      },
+      signal(p) {   // railway signal: mast, head with red / green lenses, hood
+        const g = new THREE.Group(), m = steel();
+        cyl(g, m, 0.06, 0.08, 4.4, 0, 2.2, 0, 0, 0, 8);
+        box(g, mm('sigHead', { color: 0x101010, roughness: 0.6 }), 0.42, 1.0, 0.25, 0, 4.1, 0);
+        const red = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }), dim = mm('sigDim', { color: 0x1c2a1c, roughness: 0.3 });
+        cyl(g, red, 0.1, 0.1, 0.04, 0, 4.35, 0.14, Math.PI / 2, 0, 12); cyl(g, dim, 0.1, 0.1, 0.04, 0, 3.95, 0.14, Math.PI / 2, 0, 12);
+        box(g, mm('sigHood', { color: 0x0c0c0c, roughness: 0.6 }), 0.3, 0.03, 0.16, 0, 4.47, 0.2);
+        box(g, m, 0.7, 0.04, 0.04, 0, 3.0, -0.1);                                       // ladder landing
+        const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute([0, 4.35, 0.2], 3));
+        g.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff3020, size: 1.0, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+        g.position.set(p.x, 0, p.z); g.rotation.y = p.ry; return g;
+      },
+      laundry(p) {   // washing line with hanging cloths (desert alleys)
+        const g = new THREE.Group(), pts = [];
+        for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(new THREE.Vector3(p.a[0] + (p.b[0] - p.a[0]) * t, p.a[1] + (p.b[1] - p.a[1]) * t - Math.sin(t * Math.PI) * 0.35, p.a[2] + (p.b[2] - p.a[2]) * t)); }
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.01, 4), mm('rope', { color: 0x5a4c38, roughness: 0.9 })));
+        const cols = [0xb8452e, 0xe2d6b8, 0x3d6f8f, 0xd6a12c, 0x6e8a4a, 0xc9c0ae], dx = p.b[0] - p.a[0], dz = p.b[2] - p.a[2], ry = Math.atan2(dx, dz) + Math.PI / 2;
+        for (let i = 1; i < 6; i++) { const t = i / 6 + (i % 2 ? 0.02 : -0.02), w = 0.5 + (i * 0.37 % 0.4), h = 0.55 + (i * 0.23 % 0.5);
+          const c = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mm('cloth' + i % 6, { color: cols[i % 6], roughness: 0.95, side: THREE.DoubleSide }));
+          c.position.set(p.a[0] + dx * t, p.a[1] + (p.b[1] - p.a[1]) * t - Math.sin(t * Math.PI) * 0.35 - h / 2, p.a[2] + dz * t); c.rotation.y = ry; c.rotation.z = (i % 3 - 1) * 0.04; g.add(c); }
+        return g;
+      },
+      plant(p) {
+        const g = new THREE.Group();
+        cyl(g, mm('pot', { color: 0x3a3632, roughness: 0.6 }), 0.28, 0.22, 0.5, 0, 0.25, 0, 0, 0, 14);
+        const leaf = mm('leaf', { color: 0x3f6b2e, roughness: 0.7, side: THREE.DoubleSide });
+        for (let i = 0; i < 9; i++) { const a = i * 2.4, l = 0.55 + (i % 3) * 0.15;
+          const lf = new THREE.Mesh(new THREE.PlaneGeometry(0.16, l), leaf); lf.position.set(Math.sin(a) * 0.12, 0.5 + l * 0.45, Math.cos(a) * 0.12); lf.rotation.order = 'YXZ'; lf.rotation.y = a; lf.rotation.x = 0.45 + (i % 2) * 0.25; g.add(lf); }
+        g.position.set(p.x, 0, p.z); return g;
+      },
+      vending(p) {
+        const g = new THREE.Group();
+        box(g, mm('vend', { color: 0xa8231c, roughness: 0.4, metalness: 0.3 }), 1.1, 1.9, 0.84, 0, 0.95, 0);
+        box(g, mm('vendGlass', { color: 0xffffff, emissive: 0xdde8ff, emissiveIntensity: 0.9, roughness: 0.1 }), 0.68, 1.3, 0.02, -0.15, 1.1, 0.425);
+        for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) box(g, mm('can' + (r + c) % 3, { color: [0xd03a2a, 0x2a6ed0, 0xe8c030][(r + c) % 3], roughness: 0.4, metalness: 0.5 }), 0.1, 0.16, 0.05, -0.4 + c * 0.17, 0.62 + r * 0.25, 0.44);
+        box(g, mm('vendPanel', { color: 0x1a1a1a, roughness: 0.5 }), 0.22, 0.5, 0.03, 0.36, 1.25, 0.43);
+        g.position.set(p.x, 0, p.z); g.rotation.y = p.ry; return g;
+      },
+      cooler(p) {
+        const g = new THREE.Group();
+        box(g, mm('coolerB', { color: 0xe6e6e2, roughness: 0.5 }), 0.36, 1.0, 0.36, 0, 0.5, 0);
+        cyl(g, mm('coolerW', { color: 0x9cc8ea, roughness: 0.05, transparent: true, opacity: 0.75 }), 0.15, 0.15, 0.42, 0, 1.22, 0, 0, 0, 14);
+        box(g, mm('coolerT', { color: 0x2a5ea8, roughness: 0.4 }), 0.06, 0.04, 0.04, 0.06, 0.82, 0.19); box(g, mm('coolerR', { color: 0xc0302a, roughness: 0.4 }), 0.06, 0.04, 0.04, -0.06, 0.82, 0.19);
+        g.position.set(p.x, 0, p.z); return g;
+      },
+      printer(p) {
+        const g = new THREE.Group(), w = mm('printer', { color: 0xd8d8d2, roughness: 0.5 });
+        box(g, w, 0.8, 0.7, 0.66, 0, 0.35, 0); box(g, mm('printerD', { color: 0x3a3c3e, roughness: 0.5 }), 0.8, 0.28, 0.66, 0, 0.84, 0);
+        box(g, w, 0.6, 0.04, 0.4, 0, 1.0, 0.05, -0.2); box(g, mm('paperW', { color: 0xf4f4f0, roughness: 0.9 }), 0.3, 0.02, 0.4, 0.1, 0.72, 0.35);
+        g.position.set(p.x, 0, p.z); g.rotation.y = p.ry; return g;
+      },
+      board(p) {   // whiteboard on a wall, with scribbles
+        const g = new THREE.Group(), c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
+        x.fillStyle = '#f2f3f0'; x.fillRect(0, 0, 256, 128); x.lineWidth = 3;
+        for (let i = 0; i < 7; i++) { x.strokeStyle = ['#1d3f8a', '#b0241c', '#1f6a3a'][i % 3]; x.beginPath(); const y = 18 + i * 15; x.moveTo(14 + (i % 2) * 20, y); for (let k = 0; k < 8; k++) x.lineTo(30 + k * 22 + (i % 2) * 20, y + Math.sin(k * 1.7 + i) * 4); x.stroke(); }
+        x.strokeStyle = '#1d3f8a'; x.strokeRect(160, 60, 70, 50); x.beginPath(); x.moveTo(160, 110); x.lineTo(195, 70); x.lineTo(230, 95); x.stroke();
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+        box(g, mm('boardFrame', { color: 0x9a9da0, roughness: 0.4, metalness: 0.6 }), p.w + 0.08, 1.28, 0.03, 0, 1.6, 0);
+        const f = new THREE.Mesh(new THREE.PlaneGeometry(p.w, 1.2), BV.mat({ map: t, roughness: 0.25 })); f.position.set(0, 1.6, 0.02); f.userData.keep = true; g.add(f);
+        box(g, mm('boardFrame', {}), p.w * 0.6, 0.04, 0.08, 0, 0.98, 0.04);
+        g.position.set(p.x, 0, p.z); g.rotation.y = p.ry; return g;
+      },
+      roofbox(p) {   // rooftop AC unit with fan grille
+        const g = new THREE.Group(); box(g, mm('acBox', { color: 0xbfc1bd, roughness: 0.5, metalness: 0.4 }), 1.6, 0.9, 1.1, 0, p.y + 0.45, 0);
+        cyl(g, mm('acFan', { color: 0x202224, roughness: 0.6 }), 0.38, 0.38, 0.02, 0, p.y + 0.91, 0, 0, 0, 16);
+        g.position.set(p.x, 0, p.z); return g;
       },
       bench(p) {
         const g = new THREE.Group(), cx = (p.x0 + p.x1) / 2, cz = (p.z0 + p.z1) / 2, L = p.z1 - p.z0, W = p.x1 - p.x0;
@@ -1284,8 +1416,9 @@ BV.Map = (function () {
         for (const dz of [-L / 2 + 0.06, L / 2 - 0.06]) for (const dx of [-W / 2 + 0.06, W / 2 - 0.06]) box(g, steel(), 0.06, 0.9, 0.06, cx + dx, 0.45, cz + dz);
         box(g, mm('vice', { color: 0x2f5aa0, roughness: 0.4, metalness: 0.6 }), 0.25, 0.18, 0.2, cx - 0.1, 1.04, cz - 1.1);
         box(g, mm('toolbox', { color: 0xa11c18, roughness: 0.45, metalness: 0.4 }), 0.35, 0.22, 0.55, cx, 1.06, cz + 0.8);
-        box(g, mm('pegboard', { color: 0x6e624e, roughness: 0.9 }), 0.03, 1.2, L, p.x1 - 0.02, 1.75, cz);
-        for (let i = 0; i < 8; i++) box(g, steel(), 0.04, 0.22, 0.04, p.x1 - 0.06, 1.5 + (i % 2) * 0.4, p.z0 + 0.4 + i * 0.37, 0, 0, 0.3 * ((i % 3) - 1));   // hanging tools
+        const wx = p.side < 0 ? p.x0 + 0.02 : p.x1 - 0.02, ix = p.side < 0 ? 0.04 : -0.04;
+        box(g, mm('pegboard', { color: 0x6e624e, roughness: 0.9 }), 0.03, 1.2, L, wx, 1.75, cz);
+        for (let i = 0; i < 8; i++) box(g, steel(), 0.04, 0.22, 0.04, wx + ix, 1.5 + (i % 2) * 0.4, p.z0 + 0.4 + i * 0.37, 0, 0, 0.3 * ((i % 3) - 1));   // hanging tools
         return g;
       }
     };
