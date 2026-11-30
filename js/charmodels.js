@@ -62,7 +62,7 @@ BV.CharModels = (function () {
     const tint = V || !isBase || hostage ? null : new THREE.Color(0x8c7b66);   // new characters keep their own colours
     model.traverse(o => {
       if (!o.isMesh) return;
-      const hiQ = BV.settings.quality === 'high' || BV.settings.quality === 'ultra';
+      const hiQ = BV.settings.quality !== 'low';   // v6.9: operators cast real shadows from Medium up (they looked like they floated)
       o.frustumCulled = false; o.castShadow = hiQ; o.receiveShadow = true;
       const fix = (m) => { const n = m.clone(); const skin = /skin|face|head|body_m|eye/i.test(n.name || ''); if (tint && !skin && n.color) n.color.multiply(tint);
         if (V && !hostage && (isBase ? /Topmat|Bottommat|Hatmat/i : /^Body\.|^material_7$|^Bottom$|Mail_Warrior_Material_1_(clothes|fabric|armor)/).test(n.name || '')   /* shirt and trousers; 'Body' alone is skin in Fuse models */) (isBase ? policeBlue : policeBlueTex)(n);   // hostages keep their own colours   // Vanguard: police-blue uniform (texture tint for imported characters)

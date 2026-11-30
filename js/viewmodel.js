@@ -76,6 +76,9 @@ BV.Viewmodel = class {
     this.rig = null; if (this.rigs) for (const k in this.rigs) this.rigs[k].group.visible = false;
     if (this.rig) { this.arms.group.traverse(o => { if (o.isMesh) o.visible = false; }); this.rig.left = def.cls !== 'melee'; }
     this.gun.muzzle.add(this.flash); this.gun.muzzle.add(this.cone);
+    // materials of the weapon and arms in hand: their reflections are dimmed in shade (main.js updateVmLights)
+    if (BV.engine) { const L = BV.engine.vmMats = []; const add = (root) => root && root.traverse(o => { if (o.isMesh && o.material) [].concat(o.material).forEach(m => { if (m.isMeshStandardMaterial && L.indexOf(m) < 0) L.push(m); }); });
+      add(this.gun.group); if (this.arms) add(this.arms.group); }
     this.fp = this.flashProfile(def);
     this.base = def.cls === 'pistol' ? [0.13, -0.13, -0.33] : def.cls === 'melee' ? [0.17, -0.2, -0.33] : def.cls === 'grenade' ? [0.17, -0.19, -0.34]
       : def.cls === 'sniper' ? [0.17, -0.165, -0.55] : [0.17, -0.185, -0.47];

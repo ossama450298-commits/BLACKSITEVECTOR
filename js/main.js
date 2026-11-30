@@ -86,6 +86,31 @@
   const vmSun = new THREE.DirectionalLight(0xffe2bc, BV.classic ? 0.75 : 1.25); vmSun.position.set(-0.6, 1, 0.3); vmScene.add(vmSun);
   const vmRim = new THREE.DirectionalLight(0x8fb0d0, 0.45); vmRim.position.set(0.8, 0.2, 1); vmScene.add(vmRim);
 
+  /* ---------- v6.9: view-model lighting follows the map ----------
+     The weapon and arms used fixed studio lights. Now their sun comes from the map's real sun (direction
+     relative to the camera, colour and strength), it fades out when the eye is in shadow (a ray toward the
+     sun, smoothed), the sky/ground fill uses the map's hemisphere colours and the reflections dim in shade. */
+  const _vq = new THREE.Quaternion(), _vs = new THREE.Vector3();
+  let vmShade = 1, vmShadeTo = 1, vmShadeT = 0;
+  E.vmMats = [];
+  function updateVmLights(dt) {
+    if (BV.classic) return;
+    _vq.copy(camera.quaternion).invert();
+    vmSun.position.copy(_vs.copy(sunDir).applyQuaternion(_vq));
+    vmHemi.position.copy(_vs.set(0, 1, 0).applyQuaternion(_vq));
+    if ((vmShadeT -= dt) <= 0) {
+      vmShadeT = 0.08;
+      const indoor = BV.Map.isIndoor && BV.Map.isIndoor(camera.position.x, camera.position.y, camera.position.z);
+      vmShadeTo = indoor || BV.Physics.raycast(camera.position, sunDir, 150) ? 0 : 1;
+    }
+    vmShade += (vmShadeTo - vmShade) * Math.min(1, dt * 7);
+    vmSun.color.copy(sun.color); vmSun.intensity = sun.intensity * 0.6 * (0.06 + 0.94 * vmShade);
+    vmHemi.color.copy(hemi.color); vmHemi.groundColor.copy(hemi.groundColor); vmHemi.intensity = hemi.intensity * 0.85;
+    vmRim.intensity = 0.12 + 0.1 * vmShade;
+    const ei = 0.42 + 0.36 * vmShade;
+    for (const m of E.vmMats) m.envMapIntensity = ei;
+  }
+
   /* ---------- post-processing, muzzle light, dust ---------- */
   const post = E.post = new BV.PostFX(renderer);
   const muzzleLight = new THREE.PointLight(0xffb060, 0, 10, 2); scene.add(muzzleLight);
@@ -514,6 +539,7 @@
       if (E.shadowFrame % every === 0) { followShadow(); renderer.shadowMap.needsUpdate = true; }
     }
     const vm = playing && game.player && game.player.alive;
+    if (vm) updateVmLights(dt);
     if (post.enabled) {
       post.begin();
       renderer.render(scene, camera);

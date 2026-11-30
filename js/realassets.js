@@ -274,7 +274,7 @@ BV.Real = (function () {
     shade4:   { data: 'fp_m16', world: 'm16', yaw: Math.PI, len: 0.86, gy: 0.5,  gz: 0.3,  sd: true, clips: { fire: [0, 6], reloadEmpty: [6, 69], reload: [72, 135], idle: [177, 204], draw: [207, 222] } },
     halberd4: { data: 'fp_carbine', len: 0.82, gy: 0.5,  gz: 0.3,  clips: { fire: [0, 6], reloadEmpty: [6, 69], reload: [72, 135], idle: [177, 204], draw: [207, 222] } },
     kestrel5: { data: 'fp_carbine', len: 0.86, gy: 0.5,  gz: 0.3,  clips: { fire: [0, 6], reloadEmpty: [6, 69], reload: [72, 135], idle: [177, 204], draw: [207, 222] } },
-    ak484:    { data: 'fp_akm',     world: 'akm',   yaw: Math.PI, len: 0.86, gy: 0.5,  gz: 0.3,  clips: { fire: [0, 9], reloadEmpty: [9, 99], reload: [99, 153], idle: [198, 222], draw: [222, 249] } },   // user77 AKM (DJMaesen arms)
+    ak484:    { data: 'fp_akm',     world: 'akm',   yaw: Math.PI, tune: [[/AKM_furniture/, [0.42, 0.5, 0.58]], [/^Material\.012$/, [0.62, 0.66, 0.7]]], len: 0.86, gy: 0.5,  gz: 0.3,  clips: { fire: [0, 9], reloadEmpty: [9, 99], reload: [99, 153], idle: [198, 222], draw: [222, 249] } },   // user77 AKM (DJMaesen arms)   // tune: varnished wood read as bright red plastic -> darker, less saturated
     gauss:    { data: 'fp_carbine', swap: 'gauss', len: 0.86, gy: 0.5,  gz: 0.3,  clips: { fire: [0, 6], reloadEmpty: [6, 69], reload: [72, 135], idle: [177, 204], draw: [207, 222] } },
     titan50:  { data: 'fp_l96',     world: 'l96',   yaw: Math.PI, len: 1.3,  gy: 0.5,  gz: 0.3,  clips: { fire: [0, 60], reload: [63, 117], reloadEmpty: [24, 117], idle: [144, 165], draw: [166, 199] } },   // user77 L96A1 (its own timeline, measured: bolt 24-42, magazine 75-99, draw from 168)
     lynx7:    { data: 'fp_sniper',  len: 1.12, gy: 0.5,  gz: 0.3,  clips: { fire: [0, 48], reload: [48, 96], reloadEmpty: [48, 147], idle: [147, 180], draw: [183, 200] } },
@@ -283,6 +283,7 @@ BV.Real = (function () {
     bladex:   { data: 'fp_knife', knife: true, fixedScale: 0.0085, place: [0.03, -0.13, -0.44], clips: { idle: [0, 39], attack1: [42, 60], attack2: [63, 81], attack3: [84, 120], draw: [123, 135] } }
   };
   function prepPack(g, c) {
+    if (c.tune) g.scene.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { for (const [re, col] of c.tune) if (re.test(m.name || '') && m.color) m.color.setRGB(col[0], col[1], col[2]); }); });
     if (c.yaw) { const w = new THREE.Group(); g.scene.rotation.y = c.yaw; w.add(g.scene); g.scene = w; }   // packs whose barrel is not along +Z (user77's M16: along -X)
     retroMaps(g.scene);
     const src = g.animations[0], U = THREE.AnimationUtils, clips = {};
