@@ -248,6 +248,7 @@
     const nLights = BV.classic ? 0 : Q.lights;
     if (lampLights.length !== nLights) setLampLights(nLights);
     BV.Props.setLevel(Q.props);
+    if (BV.Map.data.weeds) BV.Map.data.weeds.visible = Q.props > 0;   // v6.11: wall-foot weeds from Medium up
     post.mComp.uniforms.bloom.value = Q.bloom;
     post.ao = !!Q.ao && post.hasDepth && s.ssao !== false; post.rays = !!Q.rays && post.hasDepth && s.sunShafts !== false;
     post.sharpen = Q.sharpen || 0; post.rayStrength = E.sunVisual;

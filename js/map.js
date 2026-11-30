@@ -851,6 +851,86 @@ BV.Map = (function () {
     ny: { n: [0, -1, 0], o: (a) => [a[0], a[1], a[2]], u: (a, b) => [b[0] - a[0], 0, 0], v: (a, b) => [0, 0, b[2] - a[2]], uc: 0, us: 1, vc: 2 }
   };
 
+  /* v6.11 wall bases. Outdoor walls collect dirt, damp and splash marks at their foot (darker, broken up by noise);
+     office walls get a skirting board. World-space (the level geometry is built in world coordinates), vertical faces only. */
+  const GRIME_MATS = { brick: 1, brick2: 1, concrete: 1, concreteDark: 1, plaster: 1, adobe: 1, metal: 1, container: 1, white: 1, trim: 1 };
+  function wallBase(m, mat) {
+    const kind = mat === 'officewall' ? 2 : GRIME_MATS[mat] ? 1 : 0; if (!kind) return;
+    const dry = data.env && data.env.sky === 'sky_desert';   // desert: dust and sand instead of damp
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWbP; varying vec3 vWbN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWbP = position; vWbN = normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vWbP; varying vec3 vWbN;
+        float wbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float wbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(wbH(i), wbH(i + vec2(1, 0)), f.x), mix(wbH(i + vec2(0, 1)), wbH(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        {
+          float vert = 1.0 - smoothstep(0.35, 0.7, abs(vWbN.y));
+          float along = dot(vWbP.xz, vec2(abs(vWbN.z), abs(vWbN.x)));   // distance along the wall
+          float h = vWbP.y;
+          ${kind === 2 ? `
+          // skirting board: 11 cm, dark satin, a thin lighter top edge
+          float sk = (1.0 - step(0.11, h)) * vert * step(-0.05, h);
+          float lip = (step(0.105, h) - step(0.12, h)) * vert;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.07, 0.065), sk);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.21, 0.2), lip);
+          roughnessFactor = mix(roughnessFactor, 0.45, sk + lip);
+          ` : `
+          // dirt line: uneven height, patchy, with fine splash speckle near the ground
+          float top = 0.6 + 0.8 * wbN(vec2(along * 0.35, 0.0)) + 0.3 * wbN(vec2(along * 1.7, 3.0));
+          float g = (1.0 - smoothstep(0.0, top, h)) * vert * step(-0.1, h);
+          float patchy = 0.55 + 0.45 * wbN(vec2(along * 2.3, h * 3.0));
+          float speck = step(0.78, wbH(floor(vec2(along, h) * 55.0))) * (1.0 - smoothstep(0.0, 0.35, h)) * vert;
+          g = clamp(g * patchy + speck * 0.5, 0.0, 1.0);
+          vec3 tint = ${dry ? 'vec3(0.6, 0.48, 0.34)' : 'vec3(0.42, 0.4, 0.36)'};
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * tint, g * ${dry ? '0.75' : '0.9'});
+          roughnessFactor = clamp(roughnessFactor + g * 0.06, 0.0, 1.0);
+          `}
+        }`);
+    };
+    m.customProgramCacheKey = () => 'wallbase' + kind + (dry ? 'd' : '');
+  }
+  /* v6.11 weeds and dry grass tufts at the foot of outdoor walls: one instanced mesh of crossed cards (one draw call) */
+  function buildWeeds(scene) {
+    if (BV.classic || data.noWeeds) return null;
+    const dry = data.env && data.env.sky === 'sky_desert', night = data.env && data.env.sunI !== undefined && data.env.sunI < 2;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = BV.U.rng(4242);
+    const pal = dry ? ['#b59a62', '#9c8350', '#c9b07a', '#8a7448'] : ['#5d6b34', '#4a5a2a', '#6f7a3c', '#7d6f3a'];
+    for (let i = 0; i < 26; i++) {
+      const x0 = 20 + r() * 88, h = 50 + r() * 74, lean = (r() - 0.5) * 50, w = 2 + r() * 3;
+      g.strokeStyle = pal[Math.floor(r() * pal.length)]; g.lineWidth = w; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x0, 128); g.quadraticCurveTo(x0 + lean * 0.3, 128 - h * 0.6, x0 + lean, 128 - h); g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+    const mat = BV.mat({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95, metalness: 0, color: night ? 0x9aa0a8 : 0xffffff });
+    const card = new THREE.PlaneGeometry(1, 1); card.translate(0, 0.5, 0);
+    const card2 = card.clone().rotateY(Math.PI / 2);
+    const geo = THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries ? THREE.BufferGeometryUtils.mergeBufferGeometries([card, card2]) : (() => {
+      const g2 = new THREE.BufferGeometry(); const a = card.toNonIndexed(), b = card2.toNonIndexed();
+      for (const k of ['position', 'normal', 'uv']) { const A = a.attributes[k].array, Bv = b.attributes[k].array, o = new Float32Array(A.length + Bv.length); o.set(A); o.set(Bv, A.length); g2.setAttribute(k, new THREE.BufferAttribute(o, a.attributes[k].itemSize)); }
+      return g2; })();
+    // up-facing normals: the tufts take the ground's light instead of turning black on their back faces
+    const N = geo.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0);
+    const spots = [], rr = BV.U.rng(911);
+    const blocked = (x, z) => boxes.some(b => b.solid && x > b.min[0] - 0.05 && x < b.max[0] + 0.05 && z > b.min[2] - 0.05 && z < b.max[2] + 0.05 && b.min[1] < 0.3 && b.max[1] > 0.05);
+    for (const b of boxes) {
+      if (!b.solid || (b.max[1] - b.min[1]) < 1.2 || b.min[1] > 0.2 || !GRIME_MATS[b.mat]) continue;
+      const faces = [[b.min[0], b.max[0], b.min[2] - 0.12, 0], [b.min[0], b.max[0], b.max[2] + 0.12, 0], [b.min[2], b.max[2], b.min[0] - 0.12, 1], [b.min[2], b.max[2], b.max[0] + 0.12, 1]];
+      for (const [a0, a1, off, ax] of faces) for (let t = a0 + 0.3 + rr() * 1.5; t < a1 - 0.3; t += (dry ? 1.4 : 0.7) + rr() * (dry ? 3 : 1.8)) {
+        const x = ax ? off : t, z = ax ? t : off;
+        if (blocked(x, z) || isIndoor(x, 0.5, z) || x < data.bounds.minX || x > data.bounds.maxX || z < data.bounds.minZ || z > data.bounds.maxZ) continue;
+        const n = 1 + Math.floor(rr() * 3);   // small clumps
+        for (let k = 0; k < n; k++) spots.push([x + (rr() - 0.5) * (ax ? 0.18 : 0.7), z + (rr() - 0.5) * (ax ? 0.7 : 0.18), (dry ? 0.24 : 0.3) + rr() * (dry ? 0.26 : 0.42), rr() * Math.PI]);
+      }
+    }
+    if (!spots.length) return null;
+    const im = new THREE.InstancedMesh(geo, mat, spots.length), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    spots.forEach(([x, z, h, rot], i) => { M4.compose(P.set(x, 0, z), Q.setFromAxisAngle(Y, rot), S.set(h * (0.8 + rr() * 0.5), h, h)); im.setMatrixAt(i, M4); });
+    im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
+    scene.add(im); data.weeds = im; return im;
+  }
   function buildGeometry(scene) {
     const groups = {};
     wallBoxes = boxes.filter(b => b.solid && b.max[1] - b.min[1] > 0.9 && b.min[1] < 0.5);
@@ -902,6 +982,7 @@ BV.Map = (function () {
         roughnessMap: NO_RMAP[mat] ? null : BV.Textures.roughness(mat, ROUGH[mat] !== undefined ? ROUGH[mat] : 0.92, 0.7),
         roughness: NO_RMAP[mat] ? (ROUGH[mat] !== undefined ? ROUGH[mat] : 0.92) : 1, metalness: METAL[mat] || 0, envMapIntensity: 0.6
       }));
+      if (!BV.classic) wallBase(m.material, mat);
       m.castShadow = true; m.receiveShadow = true;
       m.matrixAutoUpdate = false; m.updateMatrix();
       scene.add(m); meshes.push(m);
@@ -1266,6 +1347,7 @@ BV.Map = (function () {
     BV.Physics.setBoxes(boxes);
     const T = (BV.timings = BV.timings || {}); let t0 = performance.now();
     buildGeometry(scene); T.geometry = performance.now() - t0; t0 = performance.now();
+    try { buildWeeds(scene); } catch (e) { console.warn('weeds skipped', e); }
     buildSky(scene);
     if (!data.nodes) buildGraph(); T.graph = performance.now() - t0;
     return data;

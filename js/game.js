@@ -857,7 +857,8 @@ BV.Game = class {
     e.inv[slot] = d.inst; this.removeDrop(d);
     if (e.isPlayer) {
       BV.HUD.notice('Picked up ' + d.inst.def.name, 'good', 1.6);
-      if (swap || slot === 1 && e.slot !== 1) this.switchSlot(e, slot, true);
+      // never away from the charge or a grenade, nor right after planting / defusing (standing over a fallen enemy's rifle)
+      if (swap || slot === 1 && (e.slot === 2 || e.slot === 3) && !(e._quietPickT > this.time)) this.switchSlot(e, slot, true);
       else if (slot === e.slot) this.switchSlot(e, slot, true);
     } else if (slot === 1) this.switchSlot(e, 1, true);
   }
@@ -874,7 +875,7 @@ BV.Game = class {
     for (const d of this.drops.slice()) {
       if (d.cool > 0) d.cool -= dt;
       for (const e of this.ents) {
-        if (!e.alive) continue;
+        if (!e.alive || e.planting || e.defusing) continue;   // busy with the charge: nothing is picked up
         const dd = Math.hypot(d.pos.x - e.pos.x, d.pos.z - e.pos.z);
         if (dd > 1.1 || Math.abs(d.pos.y - e.pos.y) > 1.2) continue;
         if (d.cool > 0 && d.dropper === e) continue;
@@ -924,7 +925,9 @@ BV.Game = class {
     for (const e of this.ents) {
       if (!e.alive) continue;
       if (e.hasCharge && !e.inv[5]) e.inv[5] = new BV.WeaponInstance('charge');
-      else if (!e.hasCharge && e.inv[5]) { e.inv[5] = null; if (e.slot === 5) { e.planting = false; this.switchSlot(e, e.bestSlot(), true); } }
+      else if (!e.hasCharge && e.inv[5]) { e.inv[5] = null; if (e.slot === 5) { e.planting = false;   // charge planted / dropped: back to the weapon held before it
+        const back = e.prevSlot && e.prevSlot !== 5 && e.inv[e.prevSlot] && (e.prevSlot !== 4 || e.hasGrenade()) ? e.prevSlot : e.bestSlot();
+        this.switchSlot(e, back, true); e._quietPickT = this.time + 3; } }
       if (e.onGround) e._groundT = this.time;
     }
     const R = BV.RULES, ch = this.charge;
