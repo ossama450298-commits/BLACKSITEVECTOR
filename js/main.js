@@ -90,8 +90,12 @@
      The weapon and arms used fixed studio lights. Now their sun comes from the map's real sun (direction
      relative to the camera, colour and strength), it fades out when the eye is in shadow (a ray toward the
      sun, smoothed), the sky/ground fill uses the map's hemisphere colours and the reflections dim in shade. */
-  const _vq = new THREE.Quaternion(), _vs = new THREE.Vector3();
-  let vmShade = 1, vmShadeTo = 1, vmShadeT = 0;
+  const _vq = new THREE.Quaternion(), _vs = new THREE.Vector3(), _vl = new THREE.Vector3(), _vc = new THREE.Color();
+  let vmShade = 1, vmShadeTo = 1, vmShadeT = 0, vmLampI = 0, vmLampTo = 0;
+  // v6.9.1: a soft key that never goes out (dark metal is otherwise black at night / in shade) and the nearest lamps
+  const vmFill = new THREE.DirectionalLight(0xdfe6f0, 0); vmFill.position.set(-0.35, 0.8, 0.6); if (!BV.classic) vmScene.add(vmFill);
+  const vmLamp = new THREE.DirectionalLight(0xffb870, 0); if (!BV.classic) vmScene.add(vmLamp);
+  const vmLampDir = new THREE.Vector3(0, 1, 0), vmLampCol = new THREE.Color(0xffb870);
   E.vmMats = [];
   function updateVmLights(dt) {
     if (BV.classic) return;
@@ -102,12 +106,25 @@
       vmShadeT = 0.08;
       const indoor = BV.Map.isIndoor && BV.Map.isIndoor(camera.position.x, camera.position.y, camera.position.z);
       vmShadeTo = indoor || BV.Physics.raycast(camera.position, sunDir, 150) ? 0 : 1;
+      // street / ceiling lamps near the eye light the weapon with their colour, from their direction
+      let w = 0; _vl.set(0, 0, 0); _vc.setRGB(0, 0, 0);
+      for (const L of (BV.Map.data && BV.Map.data.lamps) || []) {
+        const dx = L.x - camera.position.x, dy = L.y - camera.position.y, dz = L.z - camera.position.z, d = Math.hypot(dx, dy, dz), R = L.r * 1.25;
+        if (d > R) continue;
+        const k = (L.i || 1) * (1 - d / R) * (1 - d / R); w += k;
+        _vl.x += dx / d * k; _vl.y += dy / d * k; _vl.z += dz / d * k; _vc.r += L.c[0] * k; _vc.g += L.c[1] * k; _vc.b += L.c[2] * k;
+      }
+      vmLampTo = Math.min(1.6, w * 1.4);
+      if (w > 0) { vmLampDir.copy(_vl).normalize(); vmLampCol.setRGB(_vc.r / w, _vc.g / w, _vc.b / w); }
     }
     vmShade += (vmShadeTo - vmShade) * Math.min(1, dt * 7);
     vmSun.color.copy(sun.color); vmSun.intensity = sun.intensity * 0.6 * (0.06 + 0.94 * vmShade);
     vmHemi.color.copy(hemi.color); vmHemi.groundColor.copy(hemi.groundColor); vmHemi.intensity = hemi.intensity * 0.85;
-    vmRim.intensity = 0.12 + 0.1 * vmShade;
-    const ei = 0.42 + 0.36 * vmShade;
+    vmRim.intensity = 0.16 + 0.1 * vmShade;
+    vmFill.intensity = 0.5 * (1 - 0.45 * vmShade);   // stronger when the sun is not on the weapon
+    vmLampI += (vmLampTo - vmLampI) * Math.min(1, dt * 5);
+    vmLamp.intensity = vmLampI; vmLamp.color.copy(vmLampCol); vmLamp.position.copy(_vs.copy(vmLampDir).applyQuaternion(_vq));
+    const ei = 0.62 + 0.26 * vmShade;
     for (const m of E.vmMats) m.envMapIntensity = ei;
   }
 
