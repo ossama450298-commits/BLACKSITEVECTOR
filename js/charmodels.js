@@ -179,8 +179,10 @@ BV.CharModels = (function () {
         if (!currentGun) return;
         if (cls === 'pistol' || cls === 'melee' || cls === 'grenade' || (st && st.sprint)) {
           ikW = Math.max(0, ikW - 0.25);
-          if (bones.RightHand) { bones.RightHand.getWorldPosition(_tw); bodyG.worldToLocal(_tw); gunHolder.position.copy(_tw).add(_v.set(0.0, -0.03, -0.07)); }
-          gunHolder.rotation.set((st && st.sprint ? -0.5 : pitch * 0.85) + kick * 0.15, 0, 0);
+          if (bones.RightHand) { bones.RightHand.getWorldPosition(_tw); bodyG.worldToLocal(_tw); gunHolder.position.copy(_tw).add(_v.set(0.0, -0.03, cls === 'melee' ? -0.03 : -0.07)); }
+          // knives: held low and ready in the right hand, blade forward and down (not aimed like a pistol)
+          if (cls === 'melee') gunHolder.rotation.set((st && st.sprint ? -1.1 : -0.75 + pitch * 0.3) + kick * 0.6, 0.25, 0);
+          else gunHolder.rotation.set((st && st.sprint ? -0.5 : pitch * 0.85) + kick * 0.15, 0, 0);
           return;
         }
         if (bones.Spine2) { bones.Spine2.getWorldPosition(_sh); bodyG.worldToLocal(_sh); }

@@ -460,6 +460,9 @@ BV.Real = (function () {
   /* Corvid-T tanto, built in the frame of the pack's own knife mesh (long axis +Y from the pommel at -1 to the
      tip at about +1, spine toward +X, edge toward -X, thickness along Z) so it sits in the same hand pose */
   let tantoTpl = null, kukri = null;
+  // v6.10.1 knife hold: the wrist rolled a little (the flat of the blade shows, the edge stays low) and the blade turned
+  // about the hand to point ahead and up; the pack's own pose held it like a long skewer out to the left
+  const KNIFE_ROLL = 0.9, KNIFE_GRIP = [-0.3, 0, 0.2];
   /* kukri machete (Delta81, CC BY): baked to one static template in metres (tip +Z, spine/edge in Y, 2 mm blade in X) */
   function bakeKukri(scene) {
     scene.updateMatrixWorld(true); const g = new THREE.Group();
@@ -503,10 +506,10 @@ BV.Real = (function () {
     const node = inner.getObjectByName('knife'); if (!node) return;
     const src = node.children.find(o => o.isMesh); if (!src) return;
     if (kind === 'kukri') { const t = kukriFP(); if (!t) return; src.visible = false;
-      t.position.copy(src.position).multiplyScalar(0.82); t.quaternion.copy(src.quaternion); t.rotateY(Math.PI / 2); t.scale.copy(src.scale).multiplyScalar(0.82); node.add(t); return; }
+      t.position.copy(src.position).multiplyScalar(0.82); t.quaternion.copy(src.quaternion); t.rotateY(KNIFE_ROLL); t.scale.copy(src.scale).multiplyScalar(0.82); node.add(t); return; }
     src.visible = false;
     // shown flat side to the camera (the pack holds its blade edge-on) and at combat-knife size, handle kept in the grip
-    const t = tantoModel(); t.position.copy(src.position).multiplyScalar(0.82); t.quaternion.copy(src.quaternion); t.rotateY(Math.PI / 2); t.scale.copy(src.scale).multiplyScalar(0.82); node.add(t);
+    const t = tantoModel(); t.position.copy(src.position).multiplyScalar(0.82); t.quaternion.copy(src.quaternion); t.rotateY(KNIFE_ROLL); t.scale.copy(src.scale).multiplyScalar(0.82); node.add(t);
   }
   /* load a weapon's first-person pack on demand; returns a promise while it loads, null if there is nothing to load */
   function ensurePack(id) {
@@ -547,6 +550,12 @@ BV.Real = (function () {
       : c.swap === 'awm' && awm ? swapOnto(inner, awm, { s: 76, src: [0, -0.037, 0.135], dst: [0, 5.778, 18.468], muzzle: [0, 0.052, 0.992],
           rules: [[/bolt/, 'bolt'], [/mag|cartridgebkd001/, 'clip'], [/cartridgebkd002/, 'bullet']] }) : null;
     if (c.swap === 'tanto' || c.swap === 'kukri') swapTanto(inner, c.swap);
+    if (D.knife) {   // grip correction for every knife: turn the blade about the hand so it points ahead instead of far to the left
+      const node = inner.getObjectByName('knife');
+      if (node) { const pv = new THREE.Group(); [...node.children].forEach(ch => pv.add(ch)); node.add(pv);
+        pv.rotation.set(KNIFE_GRIP[0], KNIFE_GRIP[1], KNIFE_GRIP[2]);
+        if (!c.swap) { const m = pv.children.find(o => o.isMesh); if (m) m.rotateY(KNIFE_ROLL); } }   // the Blade-X's own mesh
+    }
     const coltInfo = c.swap === 'colt' && colt ? swapColt(inner) : c.swap === 'ar15' && ar15 ? swapAR(inner) : null;
     const mixer = new THREE.AnimationMixer(inner), actions = {};
     for (const k in D.clips) actions[k] = mixer.clipAction(D.clips[k]);
