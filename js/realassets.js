@@ -193,8 +193,9 @@ BV.Real = (function () {
       kit: MID !== 'meridian' && MID !== 'railyard12', office: MID === 'meridian'
     };
     if (BV.REAL.city && need.city) jobs.push(parse(BV.REAL.city).then(g => { styleMaterials(g.scene); city = BV.Models.flatten(g.scene); city.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } }); }));
-    for (const id in PACKS) { const c = PACKS[id]; if (BV.REAL[c.data] && !packs[c.data]) { packs[c.data] = 'loading'; jobs.push(parse(BV.REAL[c.data]).then(g => { styleMaterials(g.scene); packs[c.data] = prepPack(g, c); })); } }
-    if (BV.REAL.ak74fp) jobs.push(parse(BV.REAL.ak74fp).then(g => { styleMaterials(g.scene); ak74 = prepAk74(g); }));
+    // first-person packs: only the starting kit (pistols, knife) is loaded up front; every other weapon's
+    // pack is fetched the first time the player equips it (ensurePack), ~9 MB less before the menu opens
+    for (const id in PACKS) { const c = PACKS[id]; if (EAGER_PACKS.has(c.data)) { const pr = ensurePack(id); if (pr) jobs.push(pr); } }
     if (BV.REAL.nade_flash) jobs.push(parse(BV.REAL.nade_flash).then(g => { styleMaterials(g.scene); flashN = buildNade(g.scene, 0.135, /^(Pin|Split|PinConnect)_low/); }));
     if (BV.REAL.nade_smoke) jobs.push(parse(BV.REAL.nade_smoke).then(g => { styleMaterials(g.scene); smokeN = buildNade(g.scene, 0.145, null); }));
     if (BV.REAL.cutter) jobs.push(parse(BV.REAL.cutter).then(g => { styleMaterials(g.scene); cutter = g.scene; }));
@@ -449,6 +450,21 @@ BV.Real = (function () {
       new THREE.Matrix4().copy(bone.matrixWorld).invert().multiply(W).decompose(m.position, m.quaternion, m.scale); bone.add(m);
     }
     return new THREE.Vector3(74.6, -1.47, 0).applyMatrix4(new THREE.Matrix4().copy(B.base.matrixWorld).invert().multiply(inner.matrixWorld).multiply(T));
+  }
+  const EAGER_PACKS = new Set(['fp_pistol', 'fp_knife']), pending = {};
+  /* load a weapon's first-person pack on demand; returns a promise while it loads, null if there is nothing to load */
+  function ensurePack(id) {
+    if (id === 'arx17') {
+      if (ak74 || !BV.REAL || !BV.REAL.ak74fp) return null;
+      return pending.ak74fp || (pending.ak74fp = parse(BV.REAL.ak74fp).then(g => { styleMaterials(g.scene); ak74 = prepAk74(g); })
+        .catch(e => { console.warn('ak74 pack failed', e); delete pending.ak74fp; }));
+    }
+    const c = PACKS[id]; if (!c || !BV.REAL || !BV.REAL[c.data]) return null;
+    if (pending[c.data]) return pending[c.data];
+    if (packs[c.data]) return null;
+    packs[c.data] = 'loading';
+    return pending[c.data] = parse(BV.REAL[c.data]).then(g => { styleMaterials(g.scene); packs[c.data] = prepPack(g, c); delete pending[c.data]; })
+      .catch(e => { console.warn('weapon pack failed', c.data, e); delete packs[c.data]; delete pending[c.data]; });
   }
   function fpPack(id) {
     if (id === 'arx17') return akPack();
@@ -955,5 +971,5 @@ BV.Real = (function () {
     const extra = team === 'VANGUARD' ? ['char_swat', 'char_swat2'] : ['char_merc'];   // stalker held back until its boots skin cleanly
     return base.concat(extra.filter(k => chars[k]).map(k => ({ scene: chars[k], id: k })));
   }
-  return { _packs: packs, characters, load, gun, akPack, fpPack, armsRig, thrownGrenade, cutterModel, placeCars, placeTrains, shieldModel: () => shieldTpl ? shieldTpl.clone() : null, placeOffice, hostageScene: (k) => hostages[k] || null, chargeModel, skyTexture, placeCity, dressMap, placeOutpost, placeWarehouse, get ready() { return ready; }, get soldier() { return soldier; }, get kit() { return kit; }, clips };
+  return { _packs: packs, characters, load, gun, akPack, fpPack, ensurePack, armsRig, thrownGrenade, cutterModel, placeCars, placeTrains, shieldModel: () => shieldTpl ? shieldTpl.clone() : null, placeOffice, hostageScene: (k) => hostages[k] || null, chargeModel, skyTexture, placeCity, dressMap, placeOutpost, placeWarehouse, get ready() { return ready; }, get soldier() { return soldier; }, get kit() { return kit; }, clips };
 })();

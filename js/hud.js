@@ -316,6 +316,9 @@ BV.HUD = (function () {
       h += '</div>';
     }
     el['buy-grid'].innerHTML = h;
+    // hovering (or touching) a weapon starts downloading its first-person model, so it is usually ready by the click
+    const prefetch = (e) => { const b = e.target.closest && e.target.closest('[data-buy]'); if (b && BV.WEAPONS[b.dataset.buy] && BV.Real && BV.Real.ensurePack) BV.Real.ensurePack(b.dataset.buy); };
+    el['buy-grid'].addEventListener('mouseover', prefetch); el['buy-grid'].addEventListener('touchstart', prefetch, { passive: true });
     el['buy-grid'].addEventListener('click', (e) => {
       const b = e.target.closest('[data-buy]'); if (!b) return;
       const r = game.buy(b.dataset.buy);

@@ -58,6 +58,9 @@ BV.Viewmodel = class {
     // ARX-17: hand-animated first-person arms + AK (draw, idle, fire, reload, empty reload)
     this.pack = null;
     if (BV.Real && BV.Real.fpPack) { const P = BV.Real.fpPack(def.id); if (P) { this.pack = P; this.gun = P.gun; } }   // both styles (classic gets retro textures)
+    // pack not downloaded yet: show the simple model now and swap in the animated pack as soon as it arrives
+    if (!this.pack && BV.Real && BV.Real.ensurePack) { const pr = BV.Real.ensurePack(def.id);
+      if (pr) pr.then(() => { try { if (this.def === def && !this.pack && BV.Real.fpPack(def.id)) this.equip(def, this.team); } catch (e) { console.warn('pack swap skipped', e); } }); }
     this.arms = BV.Models.viewArms(team);
     if (this.pack || def.cls === 'charge') this.arms.group.visible = false;
     const g = this.gun.group;
