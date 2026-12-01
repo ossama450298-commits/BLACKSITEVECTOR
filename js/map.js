@@ -1194,7 +1194,7 @@ BV.Map = (function () {
       } else if (p.type === 'car') {
         const g = carModel(p.color); g.position.set(p.x, 0, p.z); g.rotation.y = p.rot; BV.Models.mergeTree(g); scene.add(g);
         if (p.model) (data.cars = data.cars || []).push({ g, p });   // swapped for the real model once it is loaded
-      } else if (p.type in DRESS) { const g = DRESS[p.type](p, S); g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); BV.Models.mergeTree(g); scene.add(g);
+      } else if (p.type in DRESS) { if (p.type === 'generator') (data.emitters = data.emitters || []).push({ kind: 'generator', x: p.x, z: p.z }); const g = DRESS[p.type](p, S); g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); BV.Models.mergeTree(g); scene.add(g);
       } else if (p.type === 'puddle') {
         const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), S({ color: 0x16181a, roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0.7, envMapIntensity: 0.7, polygonOffset: true, polygonOffsetFactor: -1 }));
         m.scale.set(p.w, p.d, 1); m.rotation.x = -Math.PI / 2; m.position.set(p.x, 0.012, p.z); m.receiveShadow = true; scene.add(m);
@@ -1696,6 +1696,24 @@ BV.Map = (function () {
   }
 
   data.lamps = lamps;
+  /* v6.14: floor surface under a point, for footstep sounds (cached per 0.5 m cell) */
+  const SURF = { metal: 'metal', plate: 'metal', container: 'metal', roof: 'metal', hazard: 'metal', trim: 'metal', car: 'metal', car2: 'metal', barrel: 'metal',
+    dirt: 'gravel', sand: 'gravel', sandbag: 'gravel', carpet: 'soft', crate: 'wood', crateMil: 'wood' };
+  const surfCache = new Map();
+  function surfaceAt(x, z, y) {
+    const key = Math.round(x * 2) + ',' + Math.round(z * 2) + ',' + Math.round((y || 0) * 2);
+    let v = surfCache.get(key); if (v) return v;
+    let best = null, top = -1e9; const yy = y || 0;
+    for (const b of boxes) {
+      if (x < b.min[0] || x > b.max[0] || z < b.min[2] || z > b.max[2]) continue;
+      const t = b.max[1]; if (t > yy + 0.3 || t < yy - 0.4 || t < top) continue;
+      if (b.faces && b.faces.length && !b.faces.includes('py')) continue;
+      top = t; best = b;
+    }
+    v = best ? (SURF[best.mat] || 'hard') : (BV.MAP_ID === 'dustline' ? 'gravel' : 'hard');
+    if (BV.MAP_ID === 'railyard12' && best && best.mat === 'dirt') v = 'gravel';
+    if (surfCache.size > 20000) surfCache.clear(); surfCache.set(key, v); return v;
+  }
   data.sunVisible = (x, y, z) => !isIndoor(x, y, z) && sunVisible(x, y, z, 0, 1, 0) === 1;
-  return { build, data, findPath, nearestNode, siteAt, siteList, nearestSite, zoneName, isIndoor, get boxes() { return boxes; } };
+  return { build, data, surfaceAt, findPath, nearestNode, siteAt, siteList, nearestSite, zoneName, isIndoor, get boxes() { return boxes; } };
 })();

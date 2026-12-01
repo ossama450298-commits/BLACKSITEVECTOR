@@ -491,7 +491,14 @@ BV.Game = class {
     } else if (world) {
       const kind = this.surfaceKind(world);
       BV.Effects.impact(world.point, world.normal, kind);
-      if (primary) BV.Audio.impact(world.point, kind === 'metal' ? 'metal' : 'wall');
+      if (primary) BV.Audio.impact(world.point, kind);
+    }
+    // near-miss on the human player: bullet snap / whizz from the side it passed
+    const me = this.player;
+    if (primary && me && me.alive && c !== me && hitE !== me && BV.Audio.whizz) {
+      const ex = me.pos.x - eye.x, ey = me.pos.y + 1.6 - eye.y, ez = me.pos.z - eye.z, t = ex * dir.x + ey * dir.y + ez * dir.z;
+      if (t > 3 && t < maxT + 1) { const px = eye.x + dir.x * t, py = eye.y + dir.y * t, pz = eye.z + dir.z * t, d = Math.hypot(px - me.pos.x, py - me.pos.y - 1.6, pz - me.pos.z);
+        if (d < 2.6) BV.Audio.whizz({ x: px, y: py, z: pz }, d); }
     }
     // near-miss: bullets passing close to a bot alert it
     for (const e of this.ents) {
