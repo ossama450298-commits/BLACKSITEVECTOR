@@ -1037,5 +1037,5 @@ BV.Real = (function () {
     const extra = team === 'VANGUARD' ? ['char_swat', 'char_swat2'] : ['char_merc'];   // stalker held back until its boots skin cleanly
     return base.concat(extra.filter(k => chars[k]).map(k => ({ scene: chars[k], id: k })));
   }
-  return { _packs: packs, characters, load, gun, akPack, fpPack, ensurePack, kukriModel: () => kukri ? kukri.clone() : null, armsRig, thrownGrenade, cutterModel, placeCars, placeTrains, shieldModel: () => shieldTpl ? shieldTpl.clone() : null, placeOffice, hostageScene: (k) => hostages[k] || null, chargeModel, skyTexture, placeCity, dressMap, placeOutpost, placeWarehouse, get ready() { return ready; }, get soldier() { return soldier; }, get kit() { return kit; }, clips };
+  return { _packs: packs, characters, load, gun, akPack, fpPack, ensurePack, kukriModel: () => kukri ? kukri.clone() : null, armsRig, useReady: () => !!(packs.fp_pistol && packs.fp_pistol !== 'loading' && timebomb), thrownGrenade, cutterModel, placeCars, placeTrains, shieldModel: () => shieldTpl ? shieldTpl.clone() : null, placeOffice, hostageScene: (k) => hostages[k] || null, chargeModel, skyTexture, placeCity, dressMap, placeOutpost, placeWarehouse, get ready() { return ready; }, get soldier() { return soldier; }, get kit() { return kit; }, clips };
 })();

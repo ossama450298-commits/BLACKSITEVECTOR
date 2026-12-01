@@ -124,8 +124,19 @@ BV.Viewmodel = class {
      wires with the charge on the ground (defuse) */
   updateUse(dt, st) {
     const k = this.useK || 0;
-    if (k < 0.01) { if (this.useRig) this.useRig.g.visible = false; return; }
-    if (!this.useRig) {
+    if (k < 0.01) {
+      // v6.14.1: build the plant / defuse rig ahead of time and draw it once out of sight (behind the camera),
+      // so its materials compile during normal play instead of freezing the game the first time you arm the charge
+      if (!this.useRig && BV.Real && BV.Real.useReady && BV.Real.useReady()) { this.buildUseRig(); this.useRig.g.visible = true; this.useRig.g.position.z = 6; this._useWarm = 2; return; }
+      if (this.useRig && this._useWarm > 0) { if (--this._useWarm === 0) { this.useRig.g.position.z = 0; this.useRig.g.visible = false; } return; }
+      if (this.useRig) this.useRig.g.visible = false; return;
+    }
+    if (this.useRig && this._useWarm) { this._useWarm = 0; this.useRig.g.position.z = 0; }
+    if (!this.useRig) this.buildUseRig();
+    this._updateUse(dt, st, k);
+  }
+  buildUseRig() {
+    {
       const g = new THREE.Group(), TB = BV.Real && BV.Real.chargeModel && BV.Real.chargeModel();
       const bomb = TB ? TB.group : null; if (bomb) { bomb.scale.setScalar(0.72); g.add(bomb); }
       // realistic arms (pistol pack, weapon removed) posed by two-bone IK; fallback: the procedural ones
@@ -141,6 +152,8 @@ BV.Viewmodel = class {
       g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
       this.root.add(g); this.useRig = { g, bomb, arms, rig }; this.useT = 0;
     }
+  }
+  _updateUse(dt, st, k) {
     const R = this.useRig, t = (this.useT += dt), def = !!st.defusing, drop = (1 - k) * 0.28;
     R.g.visible = true;
     const ease = (x) => x * x * (3 - 2 * x);
