@@ -4834,7 +4834,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.16.0';
+BV.VERSION = '6.16.1';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -12903,7 +12903,7 @@ BV.Viewmodel = class {
         const mid = sl.clone().add(sr).multiplyScalar(0.5); rig.group.position.sub(mid).add(new THREE.Vector3(0, -0.26, 0.12));
       } else { arms = BV.Models.viewArms(this.team || 'VANGUARD'); g.add(arms.group); }
       g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
-      this.root.add(g); this.useRig = { g, bomb, arms, rig, lcd, leds, keys, top: bTop }; this.useT = 0;
+      this.root.add(g); this.useRig = { g, bomb, arms, rig, lcd, leds, keys, top: bTop, rigBase: rig ? rig.group.position.clone() : null }; this.useT = 0;
     }
   }
   _updateUse(dt, st, k) {
@@ -12915,6 +12915,8 @@ BV.Viewmodel = class {
     // the charge sits on the ground in front and every step of the work follows the real progress
     const L = ease(st.useLook || 0), busy = !!(st.planting || def);
     R.g.rotation.set(busy ? -(st.viewPitch || 0) * L : 0, 0, 0);
+    // v6.16.1: leaning over the charge brings the shoulders forward and down, so the elbows bend instead of the arms stretching out
+    if (R.rig && R.rigBase) R.rig.group.position.copy(R.rigBase).add(V(0, -(this.leanY !== undefined ? this.leanY : 0.08) * L, -(this.leanZ !== undefined ? this.leanZ : 0.15) * L));
     const G = V(0.0, -0.44, -0.44);   // where the charge goes down (kneeling and leaning over it: within the arms' reach)
     let lT, rT, lPole, rPole, rIndex = 0, bombP = null, bombR = V(0, 0, 0);
     const hold = !def && !st.planting;          // carrying the charge in both hands
@@ -12964,7 +12966,7 @@ BV.Viewmodel = class {
       if (R.leds) R.leds.emissiveIntensity = (Math.sin(t * (st.chargeT < 10 ? 18 : 7)) > 0.6 ? 3 : 0.3);
     }
     if (R.bomb && bombP) { R.bomb.position.copy(bombP); if (!busy) R.bomb.position.y -= 0; R.bomb.rotation.set(bombR.x, bombR.y, bombR.z); }
-    lPole = busy ? V(-1.0, -0.15, -0.1) : V(-0.6, -0.55, 0.0); rPole = busy ? V(1.0, -0.15, -0.1) : V(0.6, -0.55, 0.0);   // elbows out to the sides over the charge
+    const pk = this.poleBusy || [1.0, -0.25, -0.05]; lPole = busy ? V(-pk[0], pk[1], pk[2]) : V(-0.6, -0.55, 0.0); rPole = busy ? V(pk[0], pk[1], pk[2]) : V(0.6, -0.55, 0.0);   // elbows out to the sides over the charge
     if (R.rig) this.poseArms(R, lT, rT, lPole, rPole, def, rIndex, hold);
     else if (R.arms) { R.arms.left.position.copy(lT); R.arms.left.rotation.set(0.55, -0.35, 1.35); R.arms.right.position.copy(rT); R.arms.right.rotation.set(1.0, 0.25, -1.25); }   // fallback blocky arms
     // defuse kit: wire cutter in the right hand, jaws towards the charge, snipping
