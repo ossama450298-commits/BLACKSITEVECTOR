@@ -169,6 +169,7 @@ BV.CharModels = (function () {
       },
       place(pitch, st) {
         root.updateMatrixWorld(true);
+        if (api._magProp) api._magProp.visible = false;   // shown again below while a long gun is being reloaded
         if (wP > 0.01) {   // hands on the charge on the floor in front: typing the code, or holding it and working the wires
           const def = api._work === 'defuse', t = workT;
           const tapR = def ? Math.sin(t * 5) * 0.035 : Math.max(0, Math.sin(t * 13)) * 0.035, tapL = def ? 0 : Math.max(0, Math.sin(t * 13 + 2.4)) * 0.03;
@@ -202,14 +203,48 @@ BV.CharModels = (function () {
         }
         if (bones.Spine2) { bones.Spine2.getWorldPosition(_sh); bodyG.worldToLocal(_sh); }
         const p = BV.U.clamp(pitch, -1.1, 1.1);
-        gunHolder.position.set(_sh.x + 0.14, _sh.y + 0.1 + Math.sin(p) * 0.25, _sh.z - 0.3 * Math.cos(p) + kick * 0.04);
-        gunHolder.rotation.set(p + kick * 0.1, 0, relPh > 0 ? Math.sin(Math.min(1, relPh) * Math.PI * 0.5) * 0.45 : 0);
+        // v6.19: a real reload for long guns, driven by the reload progress: the gun is brought in, canted and tipped up,
+        // the left hand strips the magazine, fetches a fresh one from the belt pouch, inserts and slaps it, then works the
+        // charging handle (shotgun: shell after shell into the loading port, then the pump)
+        const rp = st && st.reloadP != null ? BV.U.clamp(st.reloadP, 0, 1) : null, SM = (x) => { x = BV.U.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+        const renv = rp == null ? 0 : SM(rp / 0.12) * (1 - SM((rp - 0.9) / 0.1));
+        const slap = rp == null ? 0 : Math.exp(-Math.pow((rp - 0.71) / 0.025, 2));
+        gunHolder.position.set(_sh.x + 0.14 - 0.06 * renv, _sh.y + 0.1 + Math.sin(p) * 0.25 - 0.08 * renv + slap * 0.02, _sh.z - 0.3 * Math.cos(p) + kick * 0.04 + 0.1 * renv);
+        gunHolder.rotation.set(p + kick * 0.1 + (rp != null ? 0.3 * renv : 0), rp != null ? 0.25 * renv : 0, rp != null ? 0.55 * renv : (relPh > 0 ? Math.sin(Math.min(1, relPh) * Math.PI * 0.5) * 0.45 : 0));
         gunHolder.updateMatrixWorld(true);
         ikW += (1 - ikW) * 0.3;
         if (bones.RightArm && bones.RightForeArm && bones.RightHand) { _tw.set(0, -0.02, 0.04); gunHolder.localToWorld(_tw); ik(bones.RightArm, bones.RightForeArm, bones.RightHand, _tw, ikW * (1 - wK)); }
         if (bones.LeftArm && bones.LeftForeArm && bones.LeftHand) {
           _tw.copy(supportLocal); gunHolder.localToWorld(_tw);
-          if (relPh > 0) { _belt.set(-0.15, 1.0, -0.12); bodyG.localToWorld(_belt); _tw.lerp(_belt, Math.sin(BV.U.clamp(relPh / 1.4, 0, 1) * Math.PI)); }
+          if (rp != null) {
+            const G = (x, y, z) => gunHolder.localToWorld(new THREE.Vector3(x, y, z)), Bd = (x, y, z) => bodyG.localToWorld(new THREE.Vector3(x, y, z));
+            const sup = _tw.clone(), well = G(0, -0.1, supportLocal.z * 0.42), below = G(0, -0.26, supportLocal.z * 0.42), pouch = Bd(-0.13, 1.06, -0.17);
+            const handle = G(0.06, 0.05, supportLocal.z * 0.08), handleBack = G(0.06, 0.05, supportLocal.z * 0.08 + 0.09), port = G(0.0, -0.05, supportLocal.z * 0.2);
+            const seg = (a, b, k) => a.clone().lerp(b, SM(k));
+            let h, held = false;
+            if (cls === 'shotgun') {
+              if (rp < 0.1) h = seg(sup, pouch, rp / 0.1);
+              else if (rp < 0.84) { const c = ((rp - 0.1) / 0.74 * 4) % 1; h = c < 0.5 ? seg(pouch, port, c / 0.5) : seg(port, pouch, (c - 0.5) / 0.5); held = c < 0.5; }
+              else if (rp < 0.9) h = seg(pouch, sup, (rp - 0.84) / 0.06);
+              else { const k = Math.sin((rp - 0.9) / 0.1 * Math.PI); h = sup.clone().lerp(G(0, supportLocal.y, supportLocal.z + 0.1), k); }   // pump
+            } else {
+              if (rp < 0.12) h = seg(sup, well, rp / 0.12);
+              else if (rp < 0.25) { h = seg(well, below, (rp - 0.12) / 0.13); held = true; }
+              else if (rp < 0.45) { h = seg(below, pouch, (rp - 0.25) / 0.2); held = rp < 0.3; }
+              else if (rp < 0.5) h = pouch.clone();
+              else if (rp < 0.62) { h = seg(pouch, below, (rp - 0.5) / 0.12); held = true; }
+              else if (rp < 0.7) { h = seg(below, well, (rp - 0.62) / 0.08); held = true; }
+              else if (rp < 0.76) h = well.clone();
+              else if (rp < 0.84) h = seg(well, handle, (rp - 0.76) / 0.08);
+              else if (rp < 0.9) h = seg(handle, handleBack, (rp - 0.84) / 0.04);
+              else h = seg(handleBack, sup, (rp - 0.9) / 0.1);
+            }
+            _tw.copy(h);
+            // the magazine (or the shell) in the left hand
+            if (!api._magProp) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.07), new THREE.MeshStandardMaterial({ color: 0x1d1e1f, roughness: 0.55, metalness: 0.5 })); m.castShadow = true; bodyG.add(m); api._magProp = m; }
+            const mp = api._magProp; mp.visible = held; if (held) { mp.position.copy(h); bodyG.worldToLocal(mp.position); mp.rotation.copy(gunHolder.rotation); mp.scale.setScalar(cls === 'shotgun' ? 0.45 : 1); }
+          } else if (api._magProp) api._magProp.visible = false;
+          if (rp == null && relPh > 0) { _belt.set(-0.15, 1.0, -0.12); bodyG.localToWorld(_belt); _tw.lerp(_belt, Math.sin(BV.U.clamp(relPh / 1.4, 0, 1) * Math.PI)); }
           ik(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, _tw, ikW * (1 - wK));
         }
       },

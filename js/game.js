@@ -893,7 +893,7 @@ BV.Game = class {
   }
 
   /* ------------------------- dropped weapons (CS-style) ------------------------- */
-  // on death a soldier leaves his primary (or a non-default pistol) on the floor with the ammo it had;
+  // on death a soldier leaves his primary and his pistol on the floor with the ammo they had;
   // walking over it with that slot empty picks it up, E swaps it for yours, G drops the weapon in hand
   spawnDrop(inst, pos, dropper) {
     const def = inst.def, gm = BV.Models.gun(def.model); if (!gm) return null;
@@ -904,12 +904,22 @@ BV.Game = class {
     this.scene.add(mesh);
     const d = { inst, mesh, pos: mesh.position, dropper, cool: dropper ? 1.0 : 0 };
     this.drops.push(d);
-    while (this.drops.length > 14) this.removeDrop(this.drops[0]);   // keep the floor (and the frame) light
+    while (this.drops.length > 20) this.removeDrop(this.drops[0]);   // keep the floor (and the frame) light
     return d;
   }
   removeDrop(d) { this.scene.remove(d.mesh); const i = this.drops.indexOf(d); if (i >= 0) this.drops.splice(i, 1); }
   clearDrops() { for (const d of this.drops.slice()) this.removeDrop(d); this.drops = []; }
   dropWeaponOf(e, onDeath) {
+    if (onDeath) {   // v6.19: a dead soldier leaves both guns on the floor: the primary and the pistol (the default one too)
+      const side = new THREE.Vector3(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
+      [[1, -0.3], [2, 0.35]].forEach(([slot, off]) => {
+        const inst = e.inv[slot]; if (!inst) return;
+        e.inv[slot] = null;
+        if (inst.mag <= 0 && inst.reserve <= 0) return;   // empty guns are not worth dropping
+        this.spawnDrop(inst, new THREE.Vector3(e.pos.x + side.x * off, e.pos.y, e.pos.z + side.z * off), null);
+      });
+      return;
+    }
     const slot = e.inv[1] ? 1 : (e.inv[2] && e.inv[2].def.id !== 'viper9' ? 2 : 0);
     if (!slot) return;
     const inst = e.inv[slot];
@@ -1245,7 +1255,7 @@ BV.Game = class {
       const sp = Math.hypot(e.vel.x, e.vel.z);
       if (e.alive) {
         e.walkPhase += sp * dt * 2.1;
-        m.state = m.state || {}; m.state.kneel = (this.planter === e && this.phase === 'live') || this.defuser === e; m.state.work = this.defuser === e ? 'defuse' : (m.state.kneel ? 'plant' : null); m.state.sprint = e.sprint && sp > 4; m.state.throwT = e._throwAt != null && this.time - e._throwAt < 0.8 ? this.time - e._throwAt : null; m.state.throwRel = e._throwRel || 0.1; m.state.reloading = e.reloading; m.state.back = sp > 0.5 && (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) < -0.4 * sp;
+        m.state = m.state || {}; m.state.kneel = (this.planter === e && this.phase === 'live') || this.defuser === e; m.state.work = this.defuser === e ? 'defuse' : (m.state.kneel ? 'plant' : null); m.state.sprint = e.sprint && sp > 4; m.state.reloadP = e.reloading && e.weapon && e.weapon.def.reload ? 1 - e.reloadT / e.weapon.def.reload : null; m.state.throwT = e._throwAt != null && this.time - e._throwAt < 0.8 ? this.time - e._throwAt : null; m.state.throwRel = e._throwRel || 0.1; m.state.reloading = e.reloading; m.state.back = sp > 0.5 && (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) < -0.4 * sp;
         m.animate(dt, sp, e.crouch, e.pitch, e.walkPhase, this.time - e.lastShot < 0.08);
         if (e.hasShield && !m.shieldObj && BV.Real && BV.Real.shieldModel) { m.shieldObj = BV.Real.shieldModel(); if (m.shieldObj) m.root.add(m.shieldObj); }
         if (m.shieldObj) { m.shieldObj.visible = !!(e.hasShield && e.alive && e.slot === 2); m.shieldObj.position.set(-0.16, 1.02, -0.4); m.shieldObj.rotation.set(0, 0.12, 0); }   // carried in front, left arm

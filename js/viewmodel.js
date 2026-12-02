@@ -60,7 +60,11 @@ BV.Viewmodel = class {
     this.pack = null;
     if (BV.Real && BV.Real.fpPack) { const P = BV.Real.fpPack(def.id); if (P) { this.pack = P; this.gun = P.gun; } }   // both styles (classic gets retro textures)
     // pack not downloaded yet: show the simple model now and swap in the animated pack as soon as it arrives
+    this.waitPack = 0;
     if (!this.pack && BV.Real && BV.Real.ensurePack) { const pr = BV.Real.ensurePack(def.id);
+      // v6.19: don't flash a stand-in model while the weapon's own pack downloads (it looked like a different gun for a moment):
+      // the hands stay down until it arrives, then it is drawn normally (stand-in only if the download takes over 4 s)
+      if (pr && BV.Real.fpPack && def.cls !== 'charge') { this.waitPack = 1; this.waitT = 0; }
       if (pr) pr.then(() => { try { if (this.def === def && !this.pack && BV.Real.fpPack(def.id)) this.equip(def, this.team); } catch (e) { console.warn('pack swap skipped', e); } }); }
     this.arms = BV.Models.viewArms(team);
     if (this.pack || def.cls === 'charge') this.arms.group.visible = false;
@@ -576,7 +580,9 @@ BV.Viewmodel = class {
     this.updateUse(dt, st);
     this.holder.position.set(px, py, pz); this.holder.rotation.set(rx, ry, rz);
     if (st.nadesLeft !== undefined) this.nadesLeft = st.nadesLeft;
-    { const on = this.updateNade(dt, st, px - this.base[0], py - this.base[1], pz - this.base[2]); this.holder.visible = !on; }
+    if (this.waitPack) this.waitT = (this.waitT || 0) + Math.min(dt, 0.1);   // rendered time (a long parse freezes the page: wall time would jump)
+    const waiting = !!this.waitPack && this.waitT < 4;
+    { const on = this.updateNade(dt, st, px - this.base[0], py - this.base[1], pz - this.base[2]); this.holder.visible = !on && !waiting; }
     // ---- muzzle flash ----
     if (t.flash > 0) {
       t.flash -= dt; const k = Math.max(0, t.flash / t.flashMax);
