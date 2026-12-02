@@ -455,7 +455,12 @@
       E.roll = (E.roll || 0) + ((-lateral * 0.0045 + Math.sin(E.camBobPh) * 0.004 * bk) - (E.roll || 0)) * Math.min(1, dt * 8);
       E.camKick = (E.camKick || 0) * Math.exp(-dt * 14);
       E.strafe = BV.U.clamp(lateral / 4.6, -1, 1);
-      camera.rotation.set(p.pitch + E.punch + E.camKick + (Math.random() - 0.5) * sh * 0.1, p.yaw + (Math.random() - 0.5) * sh * 0.1, E.roll);
+      // v6.16: planting / defusing tilts the view down to the charge on the floor (your own pitch comes back after)
+      const busyUse = !!(p.planting || p.defusing);
+      E.useLook = (E.useLook || 0) + ((busyUse ? 1 : 0) - (E.useLook || 0)) * Math.min(1, dt * (busyUse ? 4.5 : 3));
+      const lk = E.useLook * E.useLook * (3 - 2 * E.useLook), usePitch = p.defusing ? -0.74 : -0.68;
+      E.viewPitch = p.pitch + (usePitch - p.pitch) * lk;
+      camera.rotation.set(E.viewPitch + E.punch + E.camKick + (Math.random() - 0.5) * sh * 0.1, p.yaw + (Math.random() - 0.5) * sh * 0.1, E.roll);
       // third-person view (V), v6.15: smooth blend in/out, shoulder swap (X) that slides across, the camera eases in
       // quickly when a wall is behind and back out slowly, crouch lowers it, a scope drops you into first person,
       // and the shot goes where the crosshair points (aim point traced from the camera, not from the eye)
@@ -560,7 +565,8 @@
         speed: Math.hypot(p.vel.x, p.vel.z), onGround: p.onGround, crouch: p.crouch > 0.5, sprint: p.sprint,
         mdx, mdy,
         kit: !!p.hasKit, shield: !!(p.hasShield && p.slot === 2), silT: p.silT || 0, silOn: !!p.silOn, silenced: !!(p.weapon && p.weapon.def.silencer && p.weapon.silenced !== false),
-        busy: p.planting || p.defusing, planting: !!p.planting, defusing: !!p.defusing, visible: p.alive && !(E.tpK > 0.12) && !(p.zoom && p.weapon && p.weapon.def.zoom), strafe: E.strafe || 0
+        busy: p.planting || p.defusing, planting: !!p.planting, defusing: !!p.defusing, useP: game.planter === p ? game.plantProgress : game.defuser === p ? game.defuseProgress : 0,
+        useLook: E.useLook || 0, viewPitch: E.viewPitch || 0, eyeH: p.eyeHeight, chargeT: game.chargeT || 0, visible: p.alive && !(E.tpK > 0.12) && !(p.zoom && p.weapon && p.weapon.def.zoom), strafe: E.strafe || 0
       });
       BV.HUD.update(dt);
     } else if (E.state === 'pause') {

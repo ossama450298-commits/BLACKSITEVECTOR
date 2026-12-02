@@ -928,8 +928,8 @@ BV.Game = class {
     return true;
   }
   cancelObjective(c) {
-    if (this.planter === c) { this.planter = null; this.plantProgress = 0; c.planting = false; }
-    if (this.defuser === c) { this.defuser = null; this.defuseProgress = 0; c.defusing = false; }
+    if (this.planter === c) { this.planter = null; this.plantProgress = 0; c.planting = false; if (this.charge.state === 'carried') { this.chargeMesh.visible = false; if (this.setChargeDisplay) this.setChargeDisplay('--:--', false); } }
+    if (this.defuser === c) { this.defuser = null; this.defuseProgress = 0; c.defusing = false; if (this.charge.state === 'planted') this.chargeMesh.visible = true; }
   }
   updateObjective(dt) {
     // the charge lives in slot 5 while carried (selectable like a weapon)
@@ -949,6 +949,14 @@ BV.Game = class {
       else {
         const before = Math.floor(this.plantProgress * 8);
         this.plantProgress += dt / R.plantTime;
+        // v6.16: the charge is on the floor in front of the planter once it has been lowered (everyone sees it; your own
+        // first-person view draws it in your hands instead), its LCD fills with the code as it is typed
+        const fpSelf = p.isPlayer && !this.engine.tpShow;
+        if (this.plantProgress > 0.14 && !fpSelf) {
+          const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+          this.chargeMesh.position.set(p.pos.x + fx * 0.6, p.pos.y, p.pos.z + fz * 0.6); this.chargeMesh.rotation.y = p.yaw; this.chargeMesh.visible = true;
+          if (this.setChargeDisplay) this.setChargeDisplay(('*******'.slice(0, Math.max(0, Math.floor(this.plantProgress * 8) - 1)) + '_').padEnd(7, ' ').slice(0, 7), false);
+        } else this.chargeMesh.visible = false;
         if (Math.floor(this.plantProgress * 8) > before && p.pos.distanceTo(this.player.pos) < 30) BV.Audio.keypad();
         if (this.plantProgress >= 1) this.plant(p);
       }
@@ -959,6 +967,7 @@ BV.Game = class {
       if (!keep) this.cancelObjective(d);
       else {
         this.defuseProgress += dt / (R.defuseTime * (this.defuser && this.defuser.hasKit ? 0.54 : 1));   // kit: 3.5 s
+        if (ch.state === 'planted') this.chargeMesh.visible = !(d.isPlayer && !this.engine.tpShow && (this.engine.useLook || 0) > 0.5);   // first person: the one in your hands
         if (this.defuseProgress >= 1) { BV.Audio.defused(); this.defuser.score += 2; this.defuser.defusing = false; this.endRound(this.defendTeam(), 'defused'); }
       }
     }
@@ -998,7 +1007,9 @@ BV.Game = class {
   plant(p) {
     const ch = this.charge, R = BV.RULES;
     p.hasCharge = false; p.planting = false; this.planter = null; this.plantProgress = 0;
-    ch.state = 'planted'; ch.carrier = null; ch.pos.set(p.pos.x, p.pos.y, p.pos.z); ch.site = this.map.siteAt(p.pos.x, p.pos.z) || this.map.nearestSite(p.pos.x, p.pos.z).site;
+    ch.state = 'planted'; ch.carrier = null; ch.pos.set(p.pos.x, p.pos.y, p.pos.z);
+    { const fx = -Math.sin(p.yaw) * 0.6, fz = -Math.cos(p.yaw) * 0.6;   // v6.16: it stays where it was put down, in front of the planter
+      if (!BV.Physics.collide(p.pos.x + fx, p.pos.y + 0.05, p.pos.z + fz, 0.2, 0.3) && BV.Physics.los({ x: p.pos.x, y: p.pos.y + 0.3, z: p.pos.z }, { x: p.pos.x + fx, y: p.pos.y + 0.3, z: p.pos.z + fz })) ch.pos.set(p.pos.x + fx, p.pos.y, p.pos.z + fz); } ch.site = this.map.siteAt(p.pos.x, p.pos.z) || this.map.nearestSite(p.pos.x, p.pos.z).site;
     this.chargeMesh.position.copy(ch.pos); this.chargeMesh.rotation.y = p.yaw; this.chargeMesh.visible = true;
     this.upgradeChargeModel();
     this.phase = 'planted'; this.chargeT = R.chargeTime; this.beepT = 0; this._lightOff = 0;

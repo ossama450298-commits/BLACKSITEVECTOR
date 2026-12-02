@@ -34,7 +34,7 @@ BV.Player = (function () {
     wish.set(fx * cy + fz * sy, 0, -fx * sy + fz * cy);
     const wl = wish.length(); if (wl > 0) wish.multiplyScalar(1 / wl);
     p.wantCrouch = !uiOpen && (inp.down('ControlLeft') || inp.down('ControlRight') || inp.down('KeyC'));
-    if (p.defusing) p.wantCrouch = true;
+    if (p.defusing || p.planting) p.wantCrouch = true;   // kneel to work on the charge
     p.sprint = !uiOpen && (inp.down('ShiftLeft') || inp.down('ShiftRight')) && fz < 0 && p.crouch < 0.3 && !p.zoom && !p.reloading;
     let speed = (p.sprint ? 6.2 : 4.6) * p.speedMul();
     if (p.crouch > 0.5) speed = 1.9 * p.speedMul();
