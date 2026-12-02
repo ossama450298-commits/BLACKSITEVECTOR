@@ -275,7 +275,7 @@ BV.Viewmodel = class {
     };
     solve('L', lT, lPole); solve('R', rT, rPole);
     // wrist roll (about the forearm) and bend, so the palms face the charge instead of the sky
-    const tune = this.handTune || (hold ? { rollL: 1.6, rollR: -1.6, bendL: 0.15, bendR: 0.15 } : def ? { rollL: -1.5, rollR: 1.5, bendL: 0.35, bendR: 0.45 } : { rollL: -1.5, rollR: 1.5, bendL: 0.3, bendR: 0.4 });   // palms down on the charge on the floor
+    const tune = this.handTune || (hold ? { rollL: 1.6, rollR: -1.6, bendL: 0.15, bendR: 0.15 } : def ? (this.defTune || { rollL: 0, rollR: 0, bendL: 0.35, bendR: 0.45 }) : { rollL: 0, rollR: 0, bendL: 0.3, bendR: 0.4 });   // backs of the hands up, fingers down onto the charge
     const wrist = (side, roll, bend) => {
       const E = B[side + '_elbow'], Wr = B[side + '_wrist']; if (!E || !Wr) return;
       const fdir = Wr.getWorldPosition(new THREE.Vector3()).sub(E.getWorldPosition(new THREE.Vector3())).normalize();
