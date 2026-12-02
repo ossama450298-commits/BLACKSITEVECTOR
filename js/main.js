@@ -460,7 +460,17 @@
       E.useLook = (E.useLook || 0) + ((busyUse ? 1 : 0) - (E.useLook || 0)) * Math.min(1, dt * (busyUse ? 4.5 : 3));
       const lk = E.useLook * E.useLook * (3 - 2 * E.useLook), usePitch = p.defusing ? -0.74 : -0.68;
       E.viewPitch = p.pitch + (usePitch - p.pitch) * lk;
-      camera.rotation.set(E.viewPitch + E.punch + E.camKick + (Math.random() - 0.5) * sh * 0.1, p.yaw + (Math.random() - 0.5) * sh * 0.1, E.roll);
+      // v6.18: reloading has weight: the view leans into the weapon, dips as the magazine comes out,
+      // jolts when the new one is seated and kicks when the bolt / slide goes home (shotgun: a nod per shell)
+      let rlR = 0, rlP = 0;
+      if (p.reloading && p.weapon && p.weapon.def.reload) {
+        const pr = BV.U.clamp(1 - p.reloadT / p.weapon.def.reload, 0, 1), sm = (x) => { x = BV.U.clamp(x, 0, 1); return x * x * (3 - 2 * x); }, bump = (c, w) => Math.exp(-Math.pow((pr - c) / w, 2));
+        const env = sm(pr / 0.15) * (1 - sm((pr - 0.85) / 0.15));
+        if (p.weapon.def.cls === 'shotgun') { rlR = 0.02 * env; rlP = -0.006 * Math.max(0, Math.sin(pr * 5 * Math.PI * 2)) * env; }
+        else { rlR = 0.032 * env; rlP = 0.008 * bump(0.22, 0.05) - 0.014 * bump(0.62, 0.025) - 0.011 * bump(0.86, 0.025); }
+      }
+      E.rlR = (E.rlR || 0) + (rlR - (E.rlR || 0)) * Math.min(1, dt * 10); E.rlP = (E.rlP || 0) + (rlP - (E.rlP || 0)) * Math.min(1, dt * 18);
+      camera.rotation.set(E.viewPitch + E.punch + E.camKick + E.rlP + (Math.random() - 0.5) * sh * 0.1, p.yaw + (Math.random() - 0.5) * sh * 0.1, E.roll + E.rlR);
       // third-person view (V), v6.15: smooth blend in/out, shoulder swap (X) that slides across, the camera eases in
       // quickly when a wall is behind and back out slowly, crouch lowers it, a scope drops you into first person,
       // and the shot goes where the crosshair points (aim point traced from the camera, not from the eye)

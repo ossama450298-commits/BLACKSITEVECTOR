@@ -130,7 +130,7 @@ BV.Game = class {
     for (const e of this.ents) { if (e.model) this.scene.remove(e.model.root); if (e.tag) this.scene.remove(e.tag); }
     this.ents = []; this.player = null;
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
-    this.grenades = []; this.pendingThrows = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
+    this.grenades = []; this.pendingThrows = []; (this.mags || []).forEach(m => this.scene.remove(m.obj)); this.mags = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();
   }
 
@@ -189,7 +189,7 @@ BV.Game = class {
     const R = BV.RULES;
     BV.Effects.clear();
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
-    this.grenades = []; this.pendingThrows = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
+    this.grenades = []; this.pendingThrows = []; (this.mags || []).forEach(m => this.scene.remove(m.obj)); this.mags = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();                                   // weapons on the floor go away with the round
     const atk = this.attackTeam;
     const nTeam = (t) => this.ents.filter(e => e.team === t).length;
@@ -338,15 +338,66 @@ BV.Game = class {
   startReload(c) {
     const w = c.weapon;
     if (!w || !w.def.mag || c.reloading || w.mag >= w.def.mag || w.reserve <= 0 || c.switchT > 0) return false;
-    c.reloading = true; c.reloadT = w.def.reload; c.zoom = 0;
+    c.reloading = true; c.reloadT = w.def.reload; c.zoom = 0; c._reloadEmpty = w.mag === 0; c._magDropped = false;
     BV.Audio.reload(w.def, c.isPlayer ? null : c.pos);
     if (c.isPlayer) this.engine.viewmodel.reload(w.def.reload, w.mag === 0);
     return true;
+  }
+  /* v6.18: spent magazines / revolver cases on the floor: simple physics, a clatter, gone after 15 s (max 18) */
+  dropMag(c, def) {
+    if (!c.isPlayer && this.player && c.pos.distanceTo(this.player.pos) > 45) return;
+    this.mags = this.mags || [];
+    const M = this._magGeo || (this._magGeo = (() => {
+      const dark = new THREE.MeshStandardMaterial({ color: 0x1c1d1e, roughness: 0.55, metalness: 0.5 }), brass = new THREE.MeshStandardMaterial({ color: 0xc8a04a, roughness: 0.3, metalness: 0.9 });
+      const rifle = new THREE.Group(); { const a = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.11, 0.07), dark); a.position.y = -0.055; rifle.add(a);
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.1, 0.075), dark); b.position.set(0, -0.15, 0.022); b.rotation.x = 0.35; rifle.add(b); }
+      const smg = new THREE.Group(); { const a = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.2, 0.04), dark); a.position.y = -0.1; smg.add(a); }
+      const pistol = new THREE.Group(); { const a = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.034), dark); a.position.y = -0.06; pistol.add(a); }
+      const box = new THREE.Group(); { const a = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.14), new THREE.MeshStandardMaterial({ color: 0x3b4232, roughness: 0.8 })); box.add(a); }
+      const sniper = new THREE.Group(); { const a = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.06, 0.09), dark); a.position.y = -0.03; sniper.add(a); }
+      const caseG = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.032, 8), brass);
+      return { rifle, smg, pistol, box, sniper, caseG };
+    })());
+    const eye = c.eye(new THREE.Vector3()), f = c.dir(new THREE.Vector3()), rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+    const fh = new THREE.Vector3(f.x, 0, f.z).normalize(), at = eye.clone().addScaledVector(fh, 0.38).add(new THREE.Vector3(rx * 0.1, -0.4, rz * 0.1));
+    const spawn = (obj, vel, kind) => { obj.position.copy(at); obj.rotation.set(Math.random() * 0.4, c.yaw + Math.random() * 0.6, Math.random() * 0.4); this.scene.add(obj);
+      obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      this.mags.push({ obj, vel, spin: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9), t: 0, rest: false, kind, hits: 0 });
+      if (this.mags.length > 18) { const o = this.mags.shift(); this.scene.remove(o.obj); } };
+    if (def.id === 'talon44') { for (let i = 0; i < 6; i++) spawn(M.caseG.clone(), new THREE.Vector3(c.vel.x * 0.6 + fh.x * 0.5 + (Math.random() - 0.5) * 0.8, -0.6 - Math.random() * 0.8, c.vel.z * 0.6 + fh.z * 0.5 + (Math.random() - 0.5) * 0.8), 'case'); return; }
+    const tpl = def.cls === 'pistol' ? M.pistol : def.cls === 'smg' ? M.smg : def.cls === 'sniper' || def.cls === 'dmr' ? M.sniper : def.id === 'bastion60' ? M.box : M.rifle;
+    spawn(tpl.clone(), new THREE.Vector3(c.vel.x * 0.8 + rx * 0.25 + fh.x * 0.7, -0.6, c.vel.z * 0.8 + rz * 0.25 + fh.z * 0.7), 'mag');
+  }
+  updateMags(dt) {
+    if (!this.mags || !this.mags.length) return;
+    for (let i = this.mags.length - 1; i >= 0; i--) {
+      const m = this.mags[i]; m.t += dt;
+      if (m.t > 15) { this.scene.remove(m.obj); this.mags.splice(i, 1); continue; }
+      if (m.rest) continue;
+      m.vel.y -= 15 * dt;
+      const step = m.vel.clone().multiplyScalar(dt), len = step.length();
+      const hit = len > 1e-5 ? BV.Physics.raycast(m.obj.position, step.clone().divideScalar(len), len + 0.02) : null;
+      if (hit) {
+        m.obj.position.set(hit.point.x + hit.normal[0] * 0.015, hit.point.y + hit.normal[1] * 0.015, hit.point.z + hit.normal[2] * 0.015);
+        const n = new THREE.Vector3(hit.normal[0], hit.normal[1], hit.normal[2]), vn = m.vel.dot(n);
+        m.vel.addScaledVector(n, -1.45 * vn).multiplyScalar(0.45); m.spin.multiplyScalar(0.5);
+        if (m.hits++ < 3 && Math.abs(vn) > 0.6) { if (m.kind === 'case') BV.Audio.shell && BV.Audio.shell(m.obj.position, false); else BV.Audio.bounce && BV.Audio.bounce(m.obj.position); }
+        if (n.y > 0.6 && m.vel.length() < 0.5) {   // settle lying on its side
+          m.rest = true; m.obj.rotation.set(Math.PI / 2, m.obj.rotation.y, (Math.random() - 0.5) * 0.3);
+          m.obj.position.y = hit.point.y + (m.kind === 'case' ? 0.006 : m.kind === 'mag' ? 0.016 : 0.05);
+        }
+      } else m.obj.position.add(step);
+      m.obj.rotation.x += m.spin.x * dt; m.obj.rotation.y += m.spin.y * dt; m.obj.rotation.z += m.spin.z * dt;
+      if (m.obj.position.y < -5) m.rest = true;
+    }
   }
   updateWeapon(c, dt) {
     if (c.switchT > 0) c.switchT -= dt;
     if (c.reloading) {
       c.reloadT -= dt;
+      // v6.18: an empty magazine falls out (a tactical reload keeps it); the revolver dumps its six cases
+      const rd = c.weapon && c.weapon.def;
+      if (rd && !c._magDropped && c._reloadEmpty && rd.cls !== 'shotgun' && rd.cls !== 'melee' && 1 - c.reloadT / rd.reload >= (rd.id === 'talon44' ? 0.3 : 0.2)) { c._magDropped = true; this.dropMag(c, rd); }
       if (c.reloadT <= 0) {
         const w = c.weapon; c.reloading = false;
         const take = Math.min(w.def.mag - w.mag, w.reserve);
@@ -1153,7 +1204,7 @@ BV.Game = class {
       if (e.isBot && e.alive) this.movementFx(e, dt);
     }
     this.updateObjective(dt);
-    this.updateGrenades(dt); this.updateSmokes(dt); this.updateBeams(dt); if (this.mode === 'hostage') this.updateHostages(dt);
+    this.updateGrenades(dt); this.updateMags(dt); this.updateSmokes(dt); this.updateBeams(dt); if (this.mode === 'hostage') this.updateHostages(dt);
     if (this.phase === 'live' || this.phase === 'planted') this.checkWin();
     // player spotting (for the radar), staggered
     if (this.lightStep) return;                  // extra physics sub-step: no spotting / model sync
