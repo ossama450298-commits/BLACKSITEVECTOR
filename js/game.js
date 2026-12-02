@@ -130,7 +130,7 @@ BV.Game = class {
     for (const e of this.ents) { if (e.model) this.scene.remove(e.model.root); if (e.tag) this.scene.remove(e.tag); }
     this.ents = []; this.player = null;
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
-    this.grenades = []; this.pendingThrows = []; (this.mags || []).forEach(m => this.scene.remove(m.obj)); this.mags = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
+    this.grenades = []; this.pendingThrows = []; (this.mags || []).forEach(m => this.scene.remove(m.obj)); this.mags = []; (this.pools || []).forEach(p => this.scene.remove(p.m)); this.pools = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();
   }
 
@@ -189,7 +189,7 @@ BV.Game = class {
     const R = BV.RULES;
     BV.Effects.clear();
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
-    this.grenades = []; this.pendingThrows = []; (this.mags || []).forEach(m => this.scene.remove(m.obj)); this.mags = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
+    this.grenades = []; this.pendingThrows = []; (this.mags || []).forEach(m => this.scene.remove(m.obj)); this.mags = []; (this.pools || []).forEach(p => this.scene.remove(p.m)); this.pools = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();                                   // weapons on the floor go away with the round
     const atk = this.attackTeam;
     const nTeam = (t) => this.ents.filter(e => e.team === t).length;
@@ -846,7 +846,7 @@ BV.Game = class {
       dmg -= absorbed;
     }
     dmg = Math.max(1, Math.round(dmg));
-    t.hp -= dmg; t.lastAttacker = attacker; t.lastHitTime = this.time;
+    t.hp -= dmg; t.lastAttacker = attacker; t.lastHitTime = this.time; t._lastDir = dir || null; t._lastPart = part;
     if (t.model && t.model.flinch && t.hp > 0) t.model.flinch();
     if (t.isBot) t.onDamaged(attacker);
     if (t.isPlayer) {
@@ -865,6 +865,19 @@ BV.Game = class {
   kill(t, attacker, def, head) {
     t.hasShield = false; t.helmet = false; t.hasKit = false; t.nades = {}; t.inv[4] = null;
     t.alive = false; t.hp = 0; t.deaths++; t.deathT = 0; t.planting = t.defusing = false;
+    // v6.20: how the body goes down: pushed along the shot (away from a wall), a short slide, faster for a headshot, thrown by a blast
+    {
+      let dx = 0, dz = 0; const d = t._lastDir;
+      if (d && Math.hypot(d.x, d.z) > 0.05) { const l = Math.hypot(d.x, d.z); dx = d.x / l; dz = d.z / l; }
+      else if (attacker && attacker !== t) { dx = t.pos.x - attacker.pos.x; dz = t.pos.z - attacker.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
+      else { const a = Math.random() * 6.283; dx = Math.sin(a); dz = Math.cos(a); }
+      const blast = t._lastPart === 'blast';
+      // the clip falls backwards: face the shooter so the body goes down along the shot; a wall there: the other way
+      const clear = (sx, sz) => !BV.Physics.collide(t.pos.x + sx * 1.3, t.pos.y + 0.5, t.pos.z + sz * 1.3, 0.3, 0.6) && BV.Physics.los({ x: t.pos.x, y: t.pos.y + 0.9, z: t.pos.z }, { x: t.pos.x + sx * 1.5, y: t.pos.y + 0.9, z: t.pos.z + sz * 1.5 });
+      if (!clear(dx, dz)) { if (clear(-dx, -dz)) { dx = -dx; dz = -dz; } }
+      t._death = { yaw0: t.yaw, yaw1: Math.atan2(dx, dz) + (BV.DEATH_FALL_BACK ? 0 : Math.PI), vx: dx * (blast ? 4.5 : head ? 1.2 : 2.0), vz: dz * (blast ? 4.5 : head ? 1.2 : 2.0),
+        speed: head ? 1.35 : blast ? 1.25 : 1, head: !!head, blast, pool: false };
+    }
     this.cancelObjective(t);
     if (attacker && attacker !== t && attacker.team === t.team) {   // the player killed a teammate: no reward, a point off
       attacker.score -= 1;
@@ -907,6 +920,19 @@ BV.Game = class {
     while (this.drops.length > 20) this.removeDrop(this.drops[0]);   // keep the floor (and the frame) light
     return d;
   }
+  /* v6.20: a pool of blood spreading under a body (max 16 per round) */
+  bloodPool(at, floorY) {
+    if (!this._poolMat) {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+      for (let i = 0; i < 9; i++) { const px = 64 + (Math.random() - 0.5) * 40, py = 64 + (Math.random() - 0.5) * 40, r = 22 + Math.random() * 26, g = x.createRadialGradient(px, py, 0, px, py, r);
+        g.addColorStop(0, 'rgba(70,6,6,0.95)'); g.addColorStop(0.7, 'rgba(60,4,4,0.85)'); g.addColorStop(1, 'rgba(50,3,3,0)'); x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
+      const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+      this._poolMat = BV.mat({ map: t, transparent: true, depthWrite: false, roughness: 0.12, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -3 });
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), this._poolMat); m.rotation.set(-Math.PI / 2, 0, Math.random() * 6.3);
+    m.position.set(at.x, floorY + 0.012, at.z); m.scale.setScalar(0.15); m.receiveShadow = true; this.scene.add(m);
+    (this.pools = this.pools || []).push({ m, t: 0 }); if (this.pools.length > 16) this.scene.remove(this.pools.shift().m);
+  }
   removeDrop(d) { this.scene.remove(d.mesh); const i = this.drops.indexOf(d); if (i >= 0) this.drops.splice(i, 1); }
   clearDrops() { for (const d of this.drops.slice()) this.removeDrop(d); this.drops = []; }
   dropWeaponOf(e, onDeath) {
@@ -916,7 +942,8 @@ BV.Game = class {
         const inst = e.inv[slot]; if (!inst) return;
         e.inv[slot] = null;
         if (inst.mag <= 0 && inst.reserve <= 0) return;   // empty guns are not worth dropping
-        this.spawnDrop(inst, new THREE.Vector3(e.pos.x + side.x * off, e.pos.y, e.pos.z + side.z * off), null);
+        const d = this.spawnDrop(inst, new THREE.Vector3(e.pos.x + side.x * off, e.pos.y, e.pos.z + side.z * off), null);
+        if (d) { d.fall = { y0: e.pos.y + 0.035, vy: 0.6, h: slot === 1 ? 1.15 : 0.95, spin: (Math.random() - 0.5) * 7, tip: 0 }; d.mesh.position.y = e.pos.y + d.fall.h; d.cool = 0.5; }   // v6.20: falls from the hand
       });
       return;
     }
@@ -961,6 +988,11 @@ BV.Game = class {
   }
   updateDrops(dt) {
     if (!this.drops.length) return;
+    for (const d of this.drops) if (d.fall) {   // a dropped gun falling from a dying soldier's hands, one bounce, then flat
+      const F = d.fall; F.vy -= 14 * dt; d.mesh.position.y += F.vy * dt; d.mesh.rotation.y += F.spin * dt; F.tip = Math.min(1, F.tip + dt * 3);
+      if (d.mesh.children[0]) d.mesh.children[0].rotation.set(0, 0, Math.PI / 2 * F.tip);
+      if (d.mesh.position.y <= F.y0) { d.mesh.position.y = F.y0; if (F.vy < -2.2) { F.vy = -F.vy * 0.3; F.spin *= 0.4; BV.Audio.bounce && BV.Audio.bounce(d.mesh.position); } else { d.fall = null; if (d.mesh.children[0]) d.mesh.children[0].rotation.set(0, 0, Math.PI / 2); } }
+    }
     this.dropHintT -= dt;
     for (const d of this.drops.slice()) {
       if (d.cool > 0) d.cool -= dt;
@@ -1214,7 +1246,7 @@ BV.Game = class {
       if (e.isBot && e.alive) this.movementFx(e, dt);
     }
     this.updateObjective(dt);
-    this.updateGrenades(dt); this.updateMags(dt); this.updateSmokes(dt); this.updateBeams(dt); if (this.mode === 'hostage') this.updateHostages(dt);
+    this.updateGrenades(dt); this.updateMags(dt); if (this.pools) for (const p of this.pools) if (p.t < 4) { p.t += dt; p.m.scale.setScalar(0.15 + 0.85 * (1 - Math.exp(-p.t * 0.9))); } this.updateSmokes(dt); this.updateBeams(dt); if (this.mode === 'hostage') this.updateHostages(dt);
     if (this.phase === 'live' || this.phase === 'planted') this.checkWin();
     // player spotting (for the radar), staggered
     if (this.lightStep) return;                  // extra physics sub-step: no spotting / model sync
@@ -1265,7 +1297,17 @@ BV.Game = class {
         if (m.silObj) m.silObj.visible = !!(e.weapon && e.weapon.def.silencer && e.weapon.silenced !== false);
         m.root.visible = !e.isPlayer || this.engine.tpShow === true;
       } else {
-        e.deathT += dt; m.die(e.deathT / 0.6); m.root.visible = true;
+        e.deathT += dt;
+        const D = e._death;
+        if (D) {   // turn into the fall, slide with the hit (stopping at walls), then a pool of blood under the torso
+          const k = Math.min(1, e.deathT / 0.28), sm = k * k * (3 - 2 * k);
+          let dy = D.yaw1 - D.yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw = D.yaw0 + dy * sm;
+          const decay = Math.exp(-e.deathT * 5);
+          const nx = e.pos.x + D.vx * decay * dt, nz = e.pos.z + D.vz * decay * dt;
+          if (!BV.Physics.collide(nx, e.pos.y + 0.3, nz, 0.3, 0.8)) { e.pos.x = nx; e.pos.z = nz; }
+          if (!D.pool && e.deathT > 1.1 && m.torsoPos) { D.pool = true; this.bloodPool(m.torsoPos(new THREE.Vector3()), e.pos.y); }
+        }
+        m.die(e.deathT / 0.6 * (D ? D.speed : 1), D); m.root.visible = true;
       }
       if (e.tag) { e.tag.visible = e.alive; e.tag.position.set(e.pos.x, e.pos.y + e.height + 0.35, e.pos.z); }
     }

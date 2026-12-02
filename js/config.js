@@ -6,7 +6,7 @@
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.19.0';
+BV.VERSION = '6.20.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -221,6 +221,7 @@ BV.GEAR = {
   kit:    { name: 'Defuse kit', price: 400, desc: 'Defuse in 3.5 s instead of 6.5 s · Vanguard' },
   shield: { name: 'Ballistic shield', price: 1100, desc: 'Stops bullets from the front · pistol only · Vanguard' }
 };
+BV.DEATH_FALL_BACK = true;   // the death clip falls backwards (game.js kill(): the body is turned to fall along the shot)
 BV.NADE_RELEASE = 0.34;   // seconds from the click to the grenade leaving your hand (pin, wind-up, release)
 BV.SIL_TIME = 1.9;   // seconds to screw the suppressor on or off
 BV.saveSettings = function () {

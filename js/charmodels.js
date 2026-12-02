@@ -249,7 +249,8 @@ BV.CharModels = (function () {
         }
       },
       flinch() { if (hit && !dying) { hit.reset(); hit.setEffectiveWeight(0.8); hit.fadeOut(0.3); hit.play(); } },
-      die(t) {
+      torsoPos(out) { root.updateMatrixWorld(true); return (bones.Spine1 || bones.Spine || bones.Hips).getWorldPosition(out); },
+      die(t, D) {
         if (!dying) {
           dying = true; lastDie = 0;
           for (const n in L) if (L[n]) L[n].setEffectiveWeight(0);
@@ -258,6 +259,10 @@ BV.CharModels = (function () {
         }
         const tt = t * 0.6, dt = Math.max(0, tt - lastDie); lastDie = tt;
         mixer.update(dt);
+        // v6.20: the gun has left the hand (it falls to the floor as a pickup), a headshot snaps the head back first
+        gunHolder.visible = false; if (api._magProp) api._magProp.visible = false;
+        if (D && D.head && tt < 0.5) { const s = Math.sin(Math.min(1, tt / 0.12) * Math.PI * 0.5) * Math.exp(-Math.max(0, tt - 0.12) * 6); if (bones.Head) bones.Head.rotation.x -= 0.7 * s; if (bones.Neck) bones.Neck.rotation.x -= 0.35 * s; }
+        if (D && tt < 0.35) { const s = Math.sin(tt / 0.35 * Math.PI) * (D.blast ? 0.5 : 0.25); if (bones.Spine1) bones.Spine1.rotation.x -= s; if (bones.Spine2) bones.Spine2.rotation.x -= s * 0.6; }   // the hit doubles the chest back
         if (currentGun) { root.updateMatrixWorld(true); if (bones.RightHand) { bones.RightHand.getWorldPosition(_tw); bodyG.worldToLocal(_tw); gunHolder.position.copy(_tw); } gunHolder.rotation.set(-0.8 * Math.min(1, t * 2), 0, 0); }
         const e = Math.min(1, t); shadow.scale.set(1 + e * 0.6, 1 + e * 1.2, 1);
       },
