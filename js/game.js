@@ -385,6 +385,10 @@ BV.Game = class {
     // reusable per-shot temporaries (no allocations while firing)
     if (!this.S) this.S = { eye: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), dir: new THREE.Vector3(), shell: new THREE.Vector3() };
     const eye = this.S.eye.copy(c.eye(this.T1)), fwd = this.S.fwd.copy(c.dir(this.T2));
+    if (c.isPlayer && c.aimPoint) {   // third person: from the gun's eye towards what the crosshair covers
+      const ax = c.aimPoint.x - eye.x, ay = c.aimPoint.y - eye.y, az = c.aimPoint.z - eye.z, al = Math.hypot(ax, ay, az);
+      if (al > 0.8 && (ax * fwd.x + ay * fwd.y + az * fwd.z) / al > 0.8) fwd.set(ax / al, ay / al, az / al);
+    }
     const right = this.S.right.crossVectors(fwd, BV.UP).normalize();
     const up = this.S.up.crossVectors(right, fwd).normalize();
     const pellets = def.pellets || 1;
@@ -1169,7 +1173,7 @@ BV.Game = class {
           if (m.kitObj.visible) { const hp = m.kitObj.userData.hip.getWorldPosition(this.T5 || (this.T5 = new THREE.Vector3())); m.root.worldToLocal(hp);
             m.kitObj.position.set(-0.19, hp.y - 0.1, hp.z + 0.02); } }
         if (m.silObj) m.silObj.visible = !!(e.weapon && e.weapon.def.silencer && e.weapon.silenced !== false);
-        m.root.visible = !e.isPlayer || (this.engine.thirdPerson === true);
+        m.root.visible = !e.isPlayer || this.engine.tpShow === true;
       } else {
         e.deathT += dt; m.die(e.deathT / 0.6); m.root.visible = true;
       }

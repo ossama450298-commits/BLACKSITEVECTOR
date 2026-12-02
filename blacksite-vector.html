@@ -431,7 +431,7 @@ body.classic .buy-item:hover { background: #474b3f; border-color: #a38a46; }
           <tr><td>Right click</td><td>Suppressor on / off (Warden .45 SD, Shade-4 SD)</td><td>4 again</td><td>Next grenade type</td></tr>
           <tr><td>E (hold)</td><td>Arm / disarm charge</td><td>B</td><td>Buy menu</td></tr>
           <tr><td>Tab</td><td>Scoreboard</td><td>Esc</td><td>Pause menu</td></tr>
-          <tr><td>F</td><td>Inspect weapon</td><td></td><td></td></tr>
+          <tr><td>F</td><td>Inspect weapon</td><td>X</td><td>Switch shoulder (third person)</td></tr>
         </table>
       </div>
       <div class="row"><button class="btn ghost" data-act="settings-back">Back</button></div>
@@ -4834,7 +4834,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.14.1';
+BV.VERSION = '6.15.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -11912,6 +11912,10 @@ BV.Game = class {
     // reusable per-shot temporaries (no allocations while firing)
     if (!this.S) this.S = { eye: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), dir: new THREE.Vector3(), shell: new THREE.Vector3() };
     const eye = this.S.eye.copy(c.eye(this.T1)), fwd = this.S.fwd.copy(c.dir(this.T2));
+    if (c.isPlayer && c.aimPoint) {   // third person: from the gun's eye towards what the crosshair covers
+      const ax = c.aimPoint.x - eye.x, ay = c.aimPoint.y - eye.y, az = c.aimPoint.z - eye.z, al = Math.hypot(ax, ay, az);
+      if (al > 0.8 && (ax * fwd.x + ay * fwd.y + az * fwd.z) / al > 0.8) fwd.set(ax / al, ay / al, az / al);
+    }
     const right = this.S.right.crossVectors(fwd, BV.UP).normalize();
     const up = this.S.up.crossVectors(right, fwd).normalize();
     const pellets = def.pellets || 1;
@@ -12696,7 +12700,7 @@ BV.Game = class {
           if (m.kitObj.visible) { const hp = m.kitObj.userData.hip.getWorldPosition(this.T5 || (this.T5 = new THREE.Vector3())); m.root.worldToLocal(hp);
             m.kitObj.position.set(-0.19, hp.y - 0.1, hp.z + 0.02); } }
         if (m.silObj) m.silObj.visible = !!(e.weapon && e.weapon.def.silencer && e.weapon.silenced !== false);
-        m.root.visible = !e.isPlayer || (this.engine.thirdPerson === true);
+        m.root.visible = !e.isPlayer || this.engine.tpShow === true;
       } else {
         e.deathT += dt; m.die(e.deathT / 0.6); m.root.visible = true;
       }
@@ -14262,7 +14266,7 @@ BV.PostFX = class {
 (function () {
   const canvas = document.getElementById('view');
   const E = window.BV.engine = {
-    state: 'menu', thirdPerson: false, punch: 0, fpsT: 0, fpsN: 0, deathCam: 0,
+    state: 'menu', thirdPerson: !!(BV.settings && BV.settings.thirdPerson), punch: 0, fpsT: 0, fpsN: 0, deathCam: 0,
     _v: new THREE.Vector3(), _v2: new THREE.Vector3()
   };
 
@@ -14667,7 +14671,9 @@ BV.PostFX = class {
     if (code === 'KeyB') { const now = performance.now(); if (now - (E._buyToggleT || 0) < 300) return; E._buyToggleT = now; }
     if (code === 'KeyF' && E.state === 'play' && game.player && game.player.alive) E.viewmodel.inspect();
     if (code === 'F9' && (E.state === 'buy' || E.state === 'play')) { E.flickerProbe(); return; }
-    if (code === 'KeyV' && E.state === 'play') { E.thirdPerson = !E.thirdPerson; BV.HUD.notice(E.thirdPerson ? 'Third-person view (V)' : 'First-person view (V)', '', 1.2); }
+    if (ev && ev.repeat && code === 'KeyX') return;
+    if (code === 'KeyV' && E.state === 'play') { E.thirdPerson = !E.thirdPerson; BV.settings.thirdPerson = E.thirdPerson; BV.saveSettings(); BV.HUD.notice(E.thirdPerson ? 'Third-person view (V) · X: switch shoulder' : 'First-person view (V)', '', 1.6); }
+    if (code === 'KeyX' && E.state === 'play' && E.thirdPerson) { BV.settings.tpSide = -(BV.settings.tpSide || 1); BV.saveSettings(); BV.HUD.notice(BV.settings.tpSide > 0 ? 'Right shoulder (X)' : 'Left shoulder (X)', '', 1.0); }
     if (code === 'KeyB') { if (E.state === 'play') E.openBuy(); else if (E.state === 'buy') E.closeBuy(); }
     if (code === 'Escape') {
       if (E.state === 'buy') E.closeBuy();
@@ -14709,13 +14715,31 @@ BV.PostFX = class {
       E.camKick = (E.camKick || 0) * Math.exp(-dt * 14);
       E.strafe = BV.U.clamp(lateral / 4.6, -1, 1);
       camera.rotation.set(p.pitch + E.punch + E.camKick + (Math.random() - 0.5) * sh * 0.1, p.yaw + (Math.random() - 0.5) * sh * 0.1, E.roll);
-      // third-person view (V): over the right shoulder, pulled in when a wall is behind
-      if (E.thirdPerson) {
+      // third-person view (V), v6.15: smooth blend in/out, shoulder swap (X) that slides across, the camera eases in
+      // quickly when a wall is behind and back out slowly, crouch lowers it, a scope drops you into first person,
+      // and the shot goes where the crosshair points (aim point traced from the camera, not from the eye)
+      const scoped = !!(p.zoom && p.weapon && p.weapon.def.zoom);
+      E.tpK = (E.tpK || 0) + ((E.thirdPerson && !scoped ? 1 : 0) - (E.tpK || 0)) * Math.min(1, dt * 9);
+      if (E.tpK < 0.002) E.tpK = 0; if (E.tpK > 0.998) E.tpK = 1;
+      E.tpSide = (E.tpSide === undefined ? (BV.settings.tpSide || 1) : E.tpSide) + ((BV.settings.tpSide || 1) - (E.tpSide === undefined ? (BV.settings.tpSide || 1) : E.tpSide)) * Math.min(1, dt * 7);
+      p.aimPoint = null;
+      if (E.tpK > 0) {
+        const ease = E.tpK * E.tpK * (3 - 2 * E.tpK), crouchK = BV.U.clamp(p.crouch || 0, 0, 1);
         const fwd = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation), right = new THREE.Vector3(1, 0, 0).applyEuler(camera.rotation), eye = camera.position.clone();
-        let d = 2.4; for (let s = 0.3; s <= 2.4; s += 0.15) { const c = eye.clone().addScaledVector(fwd, -s).addScaledVector(right, 0.55 * s / 2.4); if (!BV.Physics.los(eye, c)) { d = Math.max(0.35, s - 0.3); break; } }
-        camera.position.addScaledVector(fwd, -d).addScaledVector(right, 0.55 * d / 2.4); camera.position.y += 0.12 * d / 2.4;
+        const D = 2.35 - crouchK * 0.35, SIDE = 0.62 * E.tpSide, LIFT = 0.16 - crouchK * 0.08;
+        // collision: march out along the final camera path, keep a margin from the first wall
+        let want = D;
+        for (let s = 0.25; s <= D + 0.001; s += 0.12) { const c = eye.clone().addScaledVector(fwd, -s).addScaledVector(right, SIDE * s / D); c.y += LIFT * s / D; if (!BV.Physics.los(eye, c)) { want = Math.max(0.3, s - 0.3); break; } }
+        E.tpDist = E.tpDist === undefined ? want : E.tpDist + (want - E.tpDist) * Math.min(1, dt * (want < E.tpDist ? 22 : 4));
+        const d = Math.min(E.tpDist, want) * ease;
+        camera.position.addScaledVector(fwd, -d).addScaledVector(right, SIDE * d / D); camera.position.y += LIFT * d / D;
+        if (E.tpK > 0.5) {   // aim point: what is under the crosshair, starting from the player's plane (never behind them)
+          const from = camera.position.clone().addScaledVector(fwd, d + 0.3), hit = BV.Physics.raycast(from, fwd, 250);
+          p.aimPoint = from.addScaledVector(fwd, hit ? hit.dist : 250);
+        }
       }
-      if (p.model) p.model.root.visible = !!E.thirdPerson;
+      E.tpShow = E.tpK > 0.12 && (E.tpDist === undefined || E.tpDist > 0.45);   // too close (wall right behind): hide the body, don't look through the head
+      if (p.model) p.model.root.visible = E.tpShow;
     } else {
       const sp = game.spectate;
       if (sp && sp.t > 0 || !sp || !sp.target) {
@@ -14795,7 +14819,7 @@ BV.PostFX = class {
         speed: Math.hypot(p.vel.x, p.vel.z), onGround: p.onGround, crouch: p.crouch > 0.5, sprint: p.sprint,
         mdx, mdy,
         kit: !!p.hasKit, shield: !!(p.hasShield && p.slot === 2), silT: p.silT || 0, silOn: !!p.silOn, silenced: !!(p.weapon && p.weapon.def.silencer && p.weapon.silenced !== false),
-        busy: p.planting || p.defusing, planting: !!p.planting, defusing: !!p.defusing, visible: p.alive && !E.thirdPerson && !(p.zoom && p.weapon && p.weapon.def.zoom), strafe: E.strafe || 0
+        busy: p.planting || p.defusing, planting: !!p.planting, defusing: !!p.defusing, visible: p.alive && !(E.tpK > 0.12) && !(p.zoom && p.weapon && p.weapon.def.zoom), strafe: E.strafe || 0
       });
       BV.HUD.update(dt);
     } else if (E.state === 'pause') {
