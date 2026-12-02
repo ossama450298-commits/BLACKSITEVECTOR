@@ -177,6 +177,21 @@ BV.CharModels = (function () {
           if (wP > 0.5) return;
         }
         if (!currentGun) return;
+        // v6.17: grenade throw seen from outside: wind up above / behind the head, the left arm points, overhand release, follow-through
+        if (st && st.throwT != null && wP < 0.1) {
+          const t = st.throwT, rl = st.throwRel || 0.1, E = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+          const A = _v.set(0.24, 1.22, -0.25), W = new THREE.Vector3(0.3, 1.78, 0.22), Rl = new THREE.Vector3(0.14, 1.62, -0.58), F = new THREE.Vector3(-0.06, 1.0, -0.36);
+          let h, w = 1;
+          if (t < rl) h = A.clone().lerp(W, E(t / rl));
+          else if (t < rl + 0.12) { const k = (t - rl) / 0.12; h = W.clone().lerp(Rl, k * k); h.y += Math.sin(k * Math.PI) * 0.08; }
+          else if (t < rl + 0.4) h = Rl.clone().lerp(F, E((t - rl - 0.12) / 0.28));
+          else { h = F.clone(); w = 1 - E((t - rl - 0.4) / 0.25); }
+          if (bones.RightArm && bones.RightForeArm && bones.RightHand) { _tw.copy(h); bodyG.localToWorld(_tw); ik(bones.RightArm, bones.RightForeArm, bones.RightHand, _tw, w); }
+          if (bones.LeftArm && bones.LeftForeArm && bones.LeftHand) { _tw.set(-0.12, 1.45, -0.55).lerp(_v.set(-0.2, 1.0, -0.2), E((t - rl) / 0.4)); bodyG.localToWorld(_tw); ik(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, _tw, w * 0.9); }
+          if (bones.RightHand) { root.updateMatrixWorld(true); bones.RightHand.getWorldPosition(_tw); bodyG.worldToLocal(_tw); gunHolder.position.copy(_tw).add(_v.set(0, -0.03, -0.07)); }
+          gunHolder.visible = t < rl;   // it has left the hand
+          return;
+        }
         if (cls === 'pistol' || cls === 'melee' || cls === 'grenade' || (st && st.sprint)) {
           ikW = Math.max(0, ikW - 0.25);
           if (bones.RightHand) { bones.RightHand.getWorldPosition(_tw); bodyG.worldToLocal(_tw); gunHolder.position.copy(_tw).add(_v.set(0.0, -0.03, cls === 'melee' ? -0.03 : -0.07)); }

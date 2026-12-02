@@ -564,6 +564,7 @@
       E.viewmodel.update(dt, {
         speed: Math.hypot(p.vel.x, p.vel.z), onGround: p.onGround, crouch: p.crouch > 0.5, sprint: p.sprint,
         mdx, mdy,
+        nadesLeft: p.hasGrenade ? (p.hasGrenade() ? 1 : 0) : 1, nadeModel: p.slot === 4 && p.weapon && p.weapon.def.cls === 'grenade' ? p.weapon.def.model : null,
         kit: !!p.hasKit, shield: !!(p.hasShield && p.slot === 2), silT: p.silT || 0, silOn: !!p.silOn, silenced: !!(p.weapon && p.weapon.def.silencer && p.weapon.silenced !== false),
         busy: p.planting || p.defusing, planting: !!p.planting, defusing: !!p.defusing, useP: game.planter === p ? game.plantProgress : game.defuser === p ? game.defuseProgress : 0,
         useLook: E.useLook || 0, viewPitch: E.viewPitch || 0, eyeH: p.eyeHeight, chargeT: game.chargeT || 0, visible: p.alive && !(E.tpK > 0.12) && !(p.zoom && p.weapon && p.weapon.def.zoom), strafe: E.strafe || 0

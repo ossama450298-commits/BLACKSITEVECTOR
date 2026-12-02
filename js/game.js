@@ -130,7 +130,7 @@ BV.Game = class {
     for (const e of this.ents) { if (e.model) this.scene.remove(e.model.root); if (e.tag) this.scene.remove(e.tag); }
     this.ents = []; this.player = null;
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
-    this.grenades = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
+    this.grenades = []; this.pendingThrows = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();
   }
 
@@ -189,7 +189,7 @@ BV.Game = class {
     const R = BV.RULES;
     BV.Effects.clear();
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
-    this.grenades = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
+    this.grenades = []; this.pendingThrows = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();                                   // weapons on the floor go away with the round
     const atk = this.attackTeam;
     const nTeam = (t) => this.ents.filter(e => e.team === t).length;
@@ -561,7 +561,22 @@ BV.Game = class {
   throwGrenade(c) {
     const inv = c.inv[4]; if (!inv || inv.count <= 0) return false;
     c.nades[inv.def.id] = (c.nades[inv.def.id] || 1) - 1; c.syncNades(); c.nextFire = this.time + 0.9;
+    c._throwAt = this.time; c._throwRel = c.isPlayer ? BV.NADE_RELEASE : 0.1;   // third-person arm swing (charmodels place())
+    // v6.17: your own throw has a real motion (pin, wind-up, overhand): the grenade leaves the hand at the release, aimed then
+    if (c.isPlayer) {
+      this.engine.viewmodel.swing();
+      (this.pendingThrows = this.pendingThrows || []).push({ c, def: inv.def, at: this.time + BV.NADE_RELEASE });
+      if (!c.hasGrenade()) { const back = c.inv[c.prevSlot] && c.prevSlot !== 4 ? c.prevSlot : c.bestSlot(); setTimeout(() => { if (c.alive && c.slot === 4) this.switchSlot(c, back); }, 780); }
+      return true;
+    }
+    this.releaseGrenade(c, inv.def);
+    if (!c.hasGrenade()) { const back = c.inv[c.prevSlot] && c.prevSlot !== 4 ? c.prevSlot : c.bestSlot(); setTimeout(() => { if (c.alive && c.slot === 4) this.switchSlot(c, back); }, 350); }
+    return true;
+  }
+  releaseGrenade(c, def) {
+    const inv = { def };
     const eye = c.eye(this.T1), fwd = c.dir(this.T2);
+    if (c.isPlayer && c.aimPoint) { const a = c.aimPoint.clone().sub(eye); if (a.length() > 1 && a.normalize().dot(fwd) > 0.8) fwd.copy(a); }   // third person: towards the crosshair
     const mesh = (BV.Real && BV.Real.thrownGrenade && BV.Real.thrownGrenade(inv.def.model)) || new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), BV.Models.mat(0x4c5236));
     mesh.rotation.set(Math.random() * 6, Math.random() * 6, 0);
     const pos = eye.clone().addScaledVector(fwd, 0.5);
@@ -569,11 +584,14 @@ BV.Game = class {
     const vel = fwd.clone().multiplyScalar(14.5).add(new THREE.Vector3(c.vel.x * 0.5, 2.2, c.vel.z * 0.5));
     this.grenades.push({ pos, vel, fuse: inv.def.fuse || 1.7, owner: c, mesh, def: inv.def, bounces: 0 });
     BV.Audio.knife(c.isPlayer ? null : c.pos);
-    if (c.isPlayer) this.engine.viewmodel.swing();
-    if (!c.hasGrenade()) { const back = c.inv[c.prevSlot] && c.prevSlot !== 4 ? c.prevSlot : c.bestSlot(); setTimeout(() => { if (c.alive && c.slot === 4) this.switchSlot(c, back); }, 350); }
     return true;
   }
   updateGrenades(dt) {
+    if (this.pendingThrows && this.pendingThrows.length) for (let i = this.pendingThrows.length - 1; i >= 0; i--) {
+      const q = this.pendingThrows[i]; if (this.time < q.at) continue;
+      this.pendingThrows.splice(i, 1);
+      if (q.c.alive && this.phase !== 'over') this.releaseGrenade(q.c, q.def);
+    }
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const g = this.grenades[i];
       g.fuse -= dt; g.vel.y -= 15 * dt;
@@ -1176,7 +1194,7 @@ BV.Game = class {
       const sp = Math.hypot(e.vel.x, e.vel.z);
       if (e.alive) {
         e.walkPhase += sp * dt * 2.1;
-        m.state = m.state || {}; m.state.kneel = (this.planter === e && this.phase === 'live') || this.defuser === e; m.state.work = this.defuser === e ? 'defuse' : (m.state.kneel ? 'plant' : null); m.state.sprint = e.sprint && sp > 4; m.state.reloading = e.reloading; m.state.back = sp > 0.5 && (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) < -0.4 * sp;
+        m.state = m.state || {}; m.state.kneel = (this.planter === e && this.phase === 'live') || this.defuser === e; m.state.work = this.defuser === e ? 'defuse' : (m.state.kneel ? 'plant' : null); m.state.sprint = e.sprint && sp > 4; m.state.throwT = e._throwAt != null && this.time - e._throwAt < 0.8 ? this.time - e._throwAt : null; m.state.throwRel = e._throwRel || 0.1; m.state.reloading = e.reloading; m.state.back = sp > 0.5 && (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) < -0.4 * sp;
         m.animate(dt, sp, e.crouch, e.pitch, e.walkPhase, this.time - e.lastShot < 0.08);
         if (e.hasShield && !m.shieldObj && BV.Real && BV.Real.shieldModel) { m.shieldObj = BV.Real.shieldModel(); if (m.shieldObj) m.root.add(m.shieldObj); }
         if (m.shieldObj) { m.shieldObj.visible = !!(e.hasShield && e.alive && e.slot === 2); m.shieldObj.position.set(-0.16, 1.02, -0.4); m.shieldObj.rotation.set(0, 0.12, 0); }   // carried in front, left arm

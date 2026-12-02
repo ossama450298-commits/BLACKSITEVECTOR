@@ -4834,7 +4834,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.16.2';
+BV.VERSION = '6.17.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -5049,6 +5049,7 @@ BV.GEAR = {
   kit:    { name: 'Defuse kit', price: 400, desc: 'Defuse in 3.5 s instead of 6.5 s · Vanguard' },
   shield: { name: 'Ballistic shield', price: 1100, desc: 'Stops bullets from the front · pistol only · Vanguard' }
 };
+BV.NADE_RELEASE = 0.34;   // seconds from the click to the grenade leaving your hand (pin, wind-up, release)
 BV.SIL_TIME = 1.9;   // seconds to screw the suppressor on or off
 BV.saveSettings = function () {
   try { localStorage.setItem('blacksite-vector-settings', JSON.stringify(BV.settings)); } catch (e) { /* ignore */ }
@@ -10486,6 +10487,21 @@ BV.CharModels = (function () {
           if (wP > 0.5) return;
         }
         if (!currentGun) return;
+        // v6.17: grenade throw seen from outside: wind up above / behind the head, the left arm points, overhand release, follow-through
+        if (st && st.throwT != null && wP < 0.1) {
+          const t = st.throwT, rl = st.throwRel || 0.1, E = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+          const A = _v.set(0.24, 1.22, -0.25), W = new THREE.Vector3(0.3, 1.78, 0.22), Rl = new THREE.Vector3(0.14, 1.62, -0.58), F = new THREE.Vector3(-0.06, 1.0, -0.36);
+          let h, w = 1;
+          if (t < rl) h = A.clone().lerp(W, E(t / rl));
+          else if (t < rl + 0.12) { const k = (t - rl) / 0.12; h = W.clone().lerp(Rl, k * k); h.y += Math.sin(k * Math.PI) * 0.08; }
+          else if (t < rl + 0.4) h = Rl.clone().lerp(F, E((t - rl - 0.12) / 0.28));
+          else { h = F.clone(); w = 1 - E((t - rl - 0.4) / 0.25); }
+          if (bones.RightArm && bones.RightForeArm && bones.RightHand) { _tw.copy(h); bodyG.localToWorld(_tw); ik(bones.RightArm, bones.RightForeArm, bones.RightHand, _tw, w); }
+          if (bones.LeftArm && bones.LeftForeArm && bones.LeftHand) { _tw.set(-0.12, 1.45, -0.55).lerp(_v.set(-0.2, 1.0, -0.2), E((t - rl) / 0.4)); bodyG.localToWorld(_tw); ik(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, _tw, w * 0.9); }
+          if (bones.RightHand) { root.updateMatrixWorld(true); bones.RightHand.getWorldPosition(_tw); bodyG.worldToLocal(_tw); gunHolder.position.copy(_tw).add(_v.set(0, -0.03, -0.07)); }
+          gunHolder.visible = t < rl;   // it has left the hand
+          return;
+        }
         if (cls === 'pistol' || cls === 'melee' || cls === 'grenade' || (st && st.sprint)) {
           ikW = Math.max(0, ikW - 0.25);
           if (bones.RightHand) { bones.RightHand.getWorldPosition(_tw); bodyG.worldToLocal(_tw); gunHolder.position.copy(_tw).add(_v.set(0.0, -0.03, cls === 'melee' ? -0.03 : -0.07)); }
@@ -11657,7 +11673,7 @@ BV.Game = class {
     for (const e of this.ents) { if (e.model) this.scene.remove(e.model.root); if (e.tag) this.scene.remove(e.tag); }
     this.ents = []; this.player = null;
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
-    this.grenades = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
+    this.grenades = []; this.pendingThrows = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();
   }
 
@@ -11716,7 +11732,7 @@ BV.Game = class {
     const R = BV.RULES;
     BV.Effects.clear();
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
-    this.grenades = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
+    this.grenades = []; this.pendingThrows = []; (this.smokes || []).forEach(sm => this.scene.remove(sm.group)); this.smokes = [];
     this.clearDrops();                                   // weapons on the floor go away with the round
     const atk = this.attackTeam;
     const nTeam = (t) => this.ents.filter(e => e.team === t).length;
@@ -12088,7 +12104,22 @@ BV.Game = class {
   throwGrenade(c) {
     const inv = c.inv[4]; if (!inv || inv.count <= 0) return false;
     c.nades[inv.def.id] = (c.nades[inv.def.id] || 1) - 1; c.syncNades(); c.nextFire = this.time + 0.9;
+    c._throwAt = this.time; c._throwRel = c.isPlayer ? BV.NADE_RELEASE : 0.1;   // third-person arm swing (charmodels place())
+    // v6.17: your own throw has a real motion (pin, wind-up, overhand): the grenade leaves the hand at the release, aimed then
+    if (c.isPlayer) {
+      this.engine.viewmodel.swing();
+      (this.pendingThrows = this.pendingThrows || []).push({ c, def: inv.def, at: this.time + BV.NADE_RELEASE });
+      if (!c.hasGrenade()) { const back = c.inv[c.prevSlot] && c.prevSlot !== 4 ? c.prevSlot : c.bestSlot(); setTimeout(() => { if (c.alive && c.slot === 4) this.switchSlot(c, back); }, 780); }
+      return true;
+    }
+    this.releaseGrenade(c, inv.def);
+    if (!c.hasGrenade()) { const back = c.inv[c.prevSlot] && c.prevSlot !== 4 ? c.prevSlot : c.bestSlot(); setTimeout(() => { if (c.alive && c.slot === 4) this.switchSlot(c, back); }, 350); }
+    return true;
+  }
+  releaseGrenade(c, def) {
+    const inv = { def };
     const eye = c.eye(this.T1), fwd = c.dir(this.T2);
+    if (c.isPlayer && c.aimPoint) { const a = c.aimPoint.clone().sub(eye); if (a.length() > 1 && a.normalize().dot(fwd) > 0.8) fwd.copy(a); }   // third person: towards the crosshair
     const mesh = (BV.Real && BV.Real.thrownGrenade && BV.Real.thrownGrenade(inv.def.model)) || new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), BV.Models.mat(0x4c5236));
     mesh.rotation.set(Math.random() * 6, Math.random() * 6, 0);
     const pos = eye.clone().addScaledVector(fwd, 0.5);
@@ -12096,11 +12127,14 @@ BV.Game = class {
     const vel = fwd.clone().multiplyScalar(14.5).add(new THREE.Vector3(c.vel.x * 0.5, 2.2, c.vel.z * 0.5));
     this.grenades.push({ pos, vel, fuse: inv.def.fuse || 1.7, owner: c, mesh, def: inv.def, bounces: 0 });
     BV.Audio.knife(c.isPlayer ? null : c.pos);
-    if (c.isPlayer) this.engine.viewmodel.swing();
-    if (!c.hasGrenade()) { const back = c.inv[c.prevSlot] && c.prevSlot !== 4 ? c.prevSlot : c.bestSlot(); setTimeout(() => { if (c.alive && c.slot === 4) this.switchSlot(c, back); }, 350); }
     return true;
   }
   updateGrenades(dt) {
+    if (this.pendingThrows && this.pendingThrows.length) for (let i = this.pendingThrows.length - 1; i >= 0; i--) {
+      const q = this.pendingThrows[i]; if (this.time < q.at) continue;
+      this.pendingThrows.splice(i, 1);
+      if (q.c.alive && this.phase !== 'over') this.releaseGrenade(q.c, q.def);
+    }
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const g = this.grenades[i];
       g.fuse -= dt; g.vel.y -= 15 * dt;
@@ -12703,7 +12737,7 @@ BV.Game = class {
       const sp = Math.hypot(e.vel.x, e.vel.z);
       if (e.alive) {
         e.walkPhase += sp * dt * 2.1;
-        m.state = m.state || {}; m.state.kneel = (this.planter === e && this.phase === 'live') || this.defuser === e; m.state.work = this.defuser === e ? 'defuse' : (m.state.kneel ? 'plant' : null); m.state.sprint = e.sprint && sp > 4; m.state.reloading = e.reloading; m.state.back = sp > 0.5 && (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) < -0.4 * sp;
+        m.state = m.state || {}; m.state.kneel = (this.planter === e && this.phase === 'live') || this.defuser === e; m.state.work = this.defuser === e ? 'defuse' : (m.state.kneel ? 'plant' : null); m.state.sprint = e.sprint && sp > 4; m.state.throwT = e._throwAt != null && this.time - e._throwAt < 0.8 ? this.time - e._throwAt : null; m.state.throwRel = e._throwRel || 0.1; m.state.reloading = e.reloading; m.state.back = sp > 0.5 && (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) < -0.4 * sp;
         m.animate(dt, sp, e.crouch, e.pitch, e.walkPhase, this.time - e.lastShot < 0.08);
         if (e.hasShield && !m.shieldObj && BV.Real && BV.Real.shieldModel) { m.shieldObj = BV.Real.shieldModel(); if (m.shieldObj) m.root.add(m.shieldObj); }
         if (m.shieldObj) { m.shieldObj.visible = !!(e.hasShield && e.alive && e.slot === 2); m.shieldObj.position.set(-0.16, 1.02, -0.4); m.shieldObj.rotation.set(0, 0.12, 0); }   // carried in front, left arm
@@ -12778,7 +12812,8 @@ BV.Viewmodel = class {
   }
   equip(def, team) {
     if (this.gun) this.holder.remove(this.gun.group);
-    this.def = def; this.team = team;
+    const midThrow = this.def && this.def.cls === 'grenade' && def.cls === 'grenade' && this.throwT != null;   // next grenade type selected during a throw: let the throw finish
+    this.def = def; this.team = team; if (def.cls === 'grenade' && !midThrow) { this.nadeDrawT = 0; this.throwT = null; }
     this.gun = def.cls === 'charge' ? { group: new THREE.Group(), muzzle: new THREE.Object3D(), mag: null, magHome: null, eject: new THREE.Object3D() }   // the charge is drawn by the hands rig
       : BV.Models.gun(def.model);
     // ARX-17: hand-animated first-person arms + AK (draw, idle, fire, reload, empty reload)
@@ -12846,6 +12881,83 @@ BV.Viewmodel = class {
     this.sp.pv.y += 0.4; this.sp.rv.x += 2.5; // settle impulse after the raise
   }
   reload(time, empty) { this.t.reload = time; this.t.reloadMax = time; this.t.inspect = 0; if (this.pack) this.pack.play(empty ? 'reloadEmpty' : 'reload', time); }
+  /* v6.17: grenades held and thrown by the realistic arms (two-bone IK): idle hold with the left hand by the pin,
+     pin pulled, wind-up behind the shoulder while the left arm points, overhand release (the grenade leaves the
+     hand at BV.NADE_RELEASE, when game.js spawns it), follow-through, and the next grenade comes up if there is one */
+  updateNade(dt, st, bx, by, bz) {
+    const want = !!(this.def && this.def.cls === 'grenade' && !st.busy && BV.Real && BV.Real.armsRig);
+    if (!want) { if (this.nadeRig) this.nadeRig.g.visible = false; return false; }
+    if (!this.nadeRig) {
+      const rig = BV.Real.armsRig(); if (!rig) return false;
+      const g = new THREE.Group(); g.add(rig.group); g.updateMatrixWorld(true);
+      const sl = rig.bones.L_arm.getWorldPosition(new THREE.Vector3()), sr = rig.bones.R_arm.getWorldPosition(new THREE.Vector3());
+      g.worldToLocal(sl); g.worldToLocal(sr);
+      const mid = sl.clone().add(sr).multiplyScalar(0.5); rig.group.position.sub(mid).add(new THREE.Vector3(0, -0.26, 0.12));
+      g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
+      this.root.add(g); this.nadeRig = { g, rig };
+      if (BV.engine && BV.engine.vmMats) g.traverse(o => { if (o.isMesh && o.material) [].concat(o.material).forEach(m => { if (m.isMeshStandardMaterial && BV.engine.vmMats.indexOf(m) < 0) BV.engine.vmMats.push(m); }); });
+    }
+    const R = this.nadeRig; R.g.visible = true;
+    const Tn = this._freezeThrow != null && this._freezeThrow >= 0 ? this._freezeThrow : this.throwT;
+    const wantModel = st.nadeModel || this.def.model;   // after a throw the next type may be selected without a re-equip
+    if (R.model !== wantModel && (Tn == null || Tn > 0.6)) {   // the grenade in the hand (with its pin) for the type being held (swapped after a throw's release)
+      if (R.nade) R.g.remove(R.nade.group);
+      R.nade = BV.Models.gun(wantModel); R.model = wantModel;
+      R.nade.group.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
+      R.g.add(R.nade.group);
+      if (BV.engine && BV.engine.vmMats) R.nade.group.traverse(o => { if (o.isMesh && o.material) [].concat(o.material).forEach(m => { if (m.isMeshStandardMaterial && BV.engine.vmMats.indexOf(m) < 0) BV.engine.vmMats.push(m); }); });
+    }
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), E = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    const lerp3 = (a, b, k) => a.clone().lerp(b, k);
+    if (this.throwT != null) { this.throwT += dt; if (this.throwT > 0.95) this.throwT = null; }
+    if (this.nadeDrawT != null) { this.nadeDrawT += dt; if (this.nadeDrawT > 0.4) this.nadeDrawT = null; }
+    const T = this._freezeThrow != null && this._freezeThrow >= 0 ? this._freezeThrow : this.throwT, rel = BV.NADE_RELEASE || 0.34;
+    const more = !!(this.nadesLeft === undefined || this.nadesLeft > 0);
+    // key poses (camera space: x right, y up, -z forward)
+    const N0 = V(this.nadeN0 ? this.nadeN0[0] : 0.115, this.nadeN0 ? this.nadeN0[1] : -0.105, this.nadeN0 ? this.nadeN0[2] : -0.31), L0 = V(-0.045, -0.17, -0.33);
+    let N = N0.clone(), Lh = L0.clone(), nadeVis = true, nRot = V(0.15, 0.25, -0.1), pinPull = 0, rPole = V(0.7, -0.6, 0.1), lPole = V(-0.6, -0.55, 0.0);
+    let fL = [0.55, 0.55], fR = [0.95, 0.95];
+    if (T == null) {
+      const d = this.nadeDrawT != null ? E(this.nadeDrawT / 0.4) : 1;
+      N.add(V(0, -0.28 * (1 - d), 0.05 * (1 - d))); Lh.add(V(0, -0.3 * (1 - d), 0));
+      const sway = Math.sin(performance.now() / 650) * 0.003; N.y += sway; Lh.y += sway;
+      nRot.x += 0.4 * (1 - d);
+    } else {
+      const N1 = V(0.24, 0.02, -0.16), N2 = V(0.05, 0.0, -0.56), N3 = V(-0.05, -0.33, -0.4);
+      const L1 = V(-0.1, -0.07, -0.5), L3 = V(-0.22, -0.4, -0.3);
+      if (T < 0.13) {                                   // left hand takes the ring and pulls it out
+        const k = E(T / 0.13); pinPull = k;
+        Lh = lerp3(L0, N0.clone().add(V(-0.06, 0.03, 0.0)), Math.min(1, k * 1.6)).add(V(-0.07 * k, 0.02 * k, 0));
+        fL = [0.9, 0.9];
+      } else if (T < rel - 0.06) {                      // wind-up: grenade back by the ear, the left arm points at the target
+        const k = E((T - 0.13) / (rel - 0.19)); pinPull = 1;
+        N = lerp3(N0, N1, k); Lh = lerp3(N0.clone().add(V(-0.13, 0.05, 0)), L1, k);
+        nRot.set(0.15 - 0.9 * k, 0.25, -0.1 + 0.5 * k); rPole = lerp3(V(0.7, -0.6, 0.1), V(0.8, 0.1, 0.3), k);
+        fL = [0.9 - 0.7 * k, 0.9 - 0.7 * k];
+      } else if (T < rel + 0.07) {                      // release: a fast overhand arc forward
+        const k = (T - (rel - 0.06)) / 0.13, kk = k * k; pinPull = 1;
+        N = lerp3(N1, N2, kk); N.y += Math.sin(k * Math.PI) * 0.06; Lh = lerp3(L1, L1.clone().add(V(-0.06, -0.1, 0.12)), k);
+        nRot.set(-0.75 + 1.4 * kk, 0.25, 0.4 - 0.3 * kk); rPole = V(0.8, 0.0, 0.2); fL = [0.2, 0.2];
+        nadeVis = T < rel; if (!nadeVis) fR = [0.15, 0.1];
+      } else if (T < 0.68) {                            // follow-through: the arm comes down across the body
+        const k = E((T - rel - 0.07) / (0.68 - rel - 0.07));
+        N = lerp3(N2, N3, k); Lh = lerp3(L1.clone().add(V(-0.06, -0.1, 0.12)), L3, k); nadeVis = false; fR = [0.15, 0.1]; fL = [0.3, 0.3];
+        rPole = lerp3(V(0.8, 0.0, 0.2), V(0.6, -0.7, 0.1), k);
+      } else {                                          // the next grenade comes up (or the hands stay down)
+        const k = more ? E((T - 0.68) / 0.27) : 0;
+        N = lerp3(V(0.13, -0.45, -0.3), N0, k); Lh = lerp3(L3, L0, k); nadeVis = more; pinPull = 0;
+        if (!more) N = N3.clone();
+      }
+    }
+    N.add(V(bx * 0.6, by * 0.6, bz * 0.6)); Lh.add(V(bx * 0.6, by * 0.6, bz * 0.6));
+    // grenade in the right palm; the wrist sits below / behind it
+    const nade = R.nade.group; nade.visible = nadeVis; nade.position.copy(N); nade.rotation.set(nRot.x, nRot.y, nRot.z);
+    if (R.nade.pin) { const pin = R.nade.pin; pin.position.copy(R.nade.pinHome); pin.visible = pinPull < 0.95;
+      if (pinPull > 0) { pin.position.x -= pinPull * 0.06 / Math.max(0.2, nade.scale.x); pin.position.y += pinPull * 0.02 / Math.max(0.2, nade.scale.x); } }
+    const rT = N.clone().add(V(0.025, -0.045, 0.065));
+    this.poseArms(R, Lh, rT, lPole, rPole, false, 0, false, { tune: this.nadeTune || { rollL: 0, rollR: 1.5, bendL: 0.2, bendR: 0.35 }, fingers: [fL[0], fL[1], fR[0], fR[1]] });
+    return true;
+  }
   /* first-person charge handling: the bomb in the hands, typing the code (plant) or working on the
      wires with the charge on the ground (defuse) */
   updateUse(dt, st) {
@@ -12977,7 +13089,7 @@ BV.Viewmodel = class {
     } else if (R.cutter) R.cutter.group.visible = false;
   }
   // two-bone IK for both arms of the realistic rig (targets/poles in the use-rig's space)
-  poseArms(R, lT, rT, lPole, rPole, def, rIndex, hold) {
+  poseArms(R, lT, rT, lPole, rPole, def, rIndex, hold, opt) {
     const rig = R.rig, B = rig.bones, g = R.g;
     for (const n in rig.base) B[n].quaternion.copy(rig.base[n]);
     g.updateMatrixWorld(true);
@@ -13001,7 +13113,7 @@ BV.Viewmodel = class {
     };
     solve('L', lT, lPole); solve('R', rT, rPole);
     // wrist roll (about the forearm) and bend, so the palms face the charge instead of the sky
-    const tune = this.handTune || (hold ? { rollL: 1.6, rollR: -1.6, bendL: 0.15, bendR: 0.15 } : def ? (this.defTune || { rollL: 0, rollR: 0, bendL: 0.35, bendR: 0.45 }) : { rollL: 0, rollR: 0, bendL: 0.3, bendR: 0.4 });   // backs of the hands up, fingers down onto the charge
+    const tune = (opt && opt.tune) || this.handTune || (hold ? { rollL: 1.6, rollR: -1.6, bendL: 0.15, bendR: 0.15 } : def ? (this.defTune || { rollL: 0, rollR: 0, bendL: 0.35, bendR: 0.45 }) : { rollL: 0, rollR: 0, bendL: 0.3, bendR: 0.4 });   // backs of the hands up, fingers down onto the charge
     const wrist = (side, roll, bend) => {
       const E = B[side + '_elbow'], Wr = B[side + '_wrist']; if (!E || !Wr) return;
       const fdir = Wr.getWorldPosition(new THREE.Vector3()).sub(E.getWorldPosition(new THREE.Vector3())).normalize();
@@ -13011,6 +13123,7 @@ BV.Viewmodel = class {
       Wr.quaternion.copy(pq.multiply(nq)); Wr.updateMatrixWorld(true);
     };
     wrist('L', tune.rollL, tune.bendL); wrist('R', tune.rollR, tune.bendR);
+    if (opt && opt.fingers) { const f = opt.fingers; this.fingers(B, 'L', f[0], f[1]); this.fingers(B, 'R', f[2], f[3]); return; }
     this.fingers(B, 'L', def ? 0.55 : 0.95, def ? 0.55 : 0.95);
     if (hold) { this.fingers(B, 'R', 0.95, 0.95); return; }       // left hand: closed round the charge (plant) / half open (defuse)
     this.fingers(B, 'R', def ? 0.5 : 1.25, def ? 0.35 : 0.15 + rIndex * 0.35);  // right hand: index pointing and pressing
@@ -13023,7 +13136,7 @@ BV.Viewmodel = class {
       b.rotateOnAxis(ax, (side === 'L' ? 1 : 1) * c * (j === 1 ? 0.6 : 0.5));
     }
   }
-  swing() { this.t.swing = 0.32; if (this.pack && this.def && this.def.cls === 'melee') this.pack.play('attack'); }
+  swing() { if (this.def && this.def.cls === 'grenade') this.throwT = 0; this.t.swing = 0.32; if (this.pack && this.def && this.def.cls === 'melee') this.pack.play('attack'); }
   inspect() { if (this.t.reload <= 0 && this.t.draw <= 0 && this.def && this.def.cls !== 'grenade') this.t.inspect = 2.6; }
   land(speed) { const k = Math.min(1, speed / 12); this.sp.pv.y -= 0.9 * k; this.sp.rv.x -= 3 * k; }
   /* Colt suppressor: on/off state, and the screw-on / screw-off animation (left hand by IK) */
@@ -13222,6 +13335,8 @@ BV.Viewmodel = class {
     { const k = this.useK; py -= 0.5 * k; rx -= 0.9 * k; }
     this.updateUse(dt, st);
     this.holder.position.set(px, py, pz); this.holder.rotation.set(rx, ry, rz);
+    if (st.nadesLeft !== undefined) this.nadesLeft = st.nadesLeft;
+    { const on = this.updateNade(dt, st, px - this.base[0], py - this.base[1], pz - this.base[2]); this.holder.visible = !on; }
     // ---- muzzle flash ----
     if (t.flash > 0) {
       t.flash -= dt; const k = Math.max(0, t.flash / t.flashMax);
@@ -14896,6 +15011,7 @@ BV.PostFX = class {
       E.viewmodel.update(dt, {
         speed: Math.hypot(p.vel.x, p.vel.z), onGround: p.onGround, crouch: p.crouch > 0.5, sprint: p.sprint,
         mdx, mdy,
+        nadesLeft: p.hasGrenade ? (p.hasGrenade() ? 1 : 0) : 1, nadeModel: p.slot === 4 && p.weapon && p.weapon.def.cls === 'grenade' ? p.weapon.def.model : null,
         kit: !!p.hasKit, shield: !!(p.hasShield && p.slot === 2), silT: p.silT || 0, silOn: !!p.silOn, silenced: !!(p.weapon && p.weapon.def.silencer && p.weapon.silenced !== false),
         busy: p.planting || p.defusing, planting: !!p.planting, defusing: !!p.defusing, useP: game.planter === p ? game.plantProgress : game.defuser === p ? game.defuseProgress : 0,
         useLook: E.useLook || 0, viewPitch: E.viewPitch || 0, eyeH: p.eyeHeight, chargeT: game.chargeT || 0, visible: p.alive && !(E.tpK > 0.12) && !(p.zoom && p.weapon && p.weapon.def.zoom), strafe: E.strafe || 0
