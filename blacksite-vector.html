@@ -4910,7 +4910,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.22.0';
+BV.VERSION = '6.22.1';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -5081,7 +5081,7 @@ BV.DEFAULT_SETTINGS = {
   ssao: true,             // v7: screen-space ambient occlusion (High / Ultra)
   sunShafts: true,        // v7: volumetric sun shafts and glare
   viewBob: true,
-  master: 0.8, sfx: 0.9, music: 0.5,
+  master: 0, sfx: 0, music: 0,   // v6.22.1: muted by default (raise them in Settings > Audio)
   sensitivity: 1.0,
   invertY: false
 };
@@ -5096,6 +5096,8 @@ BV.settings = (function () {
   // v3.0: realistic assets -> Modern renderer by default (Classic stays available in Settings)
   if (!s.v30) { s.style = 'modern'; s.v30 = true; }
   // v3.4: lighter defaults (realistic assets are heavy on integrated GPUs); adaptive quality on
+  // v6.22.1: sound off by default; once, for everyone who already had volumes saved
+  if (!s.v6221mute) { s.master = 0; s.sfx = 0; s.music = 0; s.v6221mute = true; try { localStorage.setItem('blacksite-vector-settings', JSON.stringify(s)); } catch (e) { } }
   if (!s.v34) { if (s.quality === 'high' || s.quality === 'ultra') s.quality = 'medium'; s.autoQuality = true; s.v34 = true; }
   return s;
 })();
