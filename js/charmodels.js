@@ -93,7 +93,9 @@ BV.CharModels = (function () {
     const L = { idle: act(lower.Idle_Loop), walk: act(lower.Walk_Loop), jog: act(lower.Jog_Fwd_Loop), sprint: act(lower.Sprint_Loop), cidle: act(lower.Crouch_Idle_Loop), cwalk: act(lower.Crouch_Fwd_Loop) };
     const U = { aim: act(upper.Pistol_Aim_Neutral), up: act(upper.Pistol_Aim_Up), down: act(upper.Pistol_Aim_Down), shoot: act(upper.Pistol_Shoot), reload: act(upper.Pistol_Reload), run: act(upper.Sprint_Loop) };
     const hit = upper.Hit_Chest ? mixer.clipAction(upper.Hit_Chest) : null; if (hit) hit.setLoop(THREE.LoopOnce, 1);
-    const death = BV.Real.clips.Death01 ? mixer.clipAction(BV.Real.clips.Death01) : null; if (death) { death.setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; }
+    // v6.21: several death clips (Quaternius UAL 1 + 2, CC0): 0 Death01, 1 Death02 (knock-back), 2 Death03 (collapse)
+    const deaths = ['Death01', 'Death02', 'Death03'].map(n => { const c = BV.Real.clips[n]; if (!c) return null; const a = mixer.clipAction(c); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; return a; });
+    let death = deaths[0];
     // kneel-and-work (planting / defusing the charge): the middle of the Mixamo clip, looped, full body
     let wP = 0, workT = 0;   // planting / defusing blend and clock
     const kneelClip = BV.Real.clips.Plant ? THREE.AnimationUtils.subclip(BV.Real.clips.Plant, 'Kneel', 42, 138, 30) : null;
@@ -255,9 +257,14 @@ BV.CharModels = (function () {
           dying = true; lastDie = 0;
           for (const n in L) if (L[n]) L[n].setEffectiveWeight(0);
           for (const n in U) if (U[n]) U[n].setEffectiveWeight(0);
+          death = (D && D.clip != null && deaths[D.clip]) || deaths[0]; api._dClip = deaths.indexOf(death); api._dBlend = false;
           if (death) { death.reset(); death.setEffectiveWeight(1); death.play(); }
         }
         const tt = t * 0.6, dt = Math.max(0, tt - lastDie); lastDie = tt;
+        // the knock-back clip gets up again at the end: while airborne, blend into the end of Death01 (lying on the back)
+        if (api._dClip === 1 && !api._dBlend && death && death.time > 0.5 && deaths[0]) {
+          api._dBlend = true; const a = deaths[0]; a.reset(); a.time = a.getClip().duration - 0.02; a.setEffectiveWeight(1); a.play(); death.crossFadeTo(a, 0.35, false);
+        }
         mixer.update(dt);
         // v6.20: the gun has left the hand (it falls to the floor as a pickup), a headshot snaps the head back first
         gunHolder.visible = false; if (api._magProp) api._magProp.visible = false;
@@ -268,7 +275,7 @@ BV.CharModels = (function () {
       },
       reset() {
         dying = false; lastDie = 0; bodyG.position.y = 0.045;
-        if (death) death.stop();
+        deaths.forEach(a => a && a.stop());
         wK = 0; if (kneel) kneel.setEffectiveWeight(0); gunHolder.visible = true;
         for (const n in L) if (L[n]) { L[n].stop(); L[n].play(); wL[n] = n === 'idle' ? 1 : 0; L[n].setEffectiveWeight(wL[n]); }
         for (const n in U) if (U[n]) { U[n].stop(); U[n].play(); wU[n] = n === 'aim' ? 1 : 0; U[n].setEffectiveWeight(wU[n]); }

@@ -872,11 +872,19 @@ BV.Game = class {
       else if (attacker && attacker !== t) { dx = t.pos.x - attacker.pos.x; dz = t.pos.z - attacker.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
       else { const a = Math.random() * 6.283; dx = Math.sin(a); dz = Math.cos(a); }
       const blast = t._lastPart === 'blast';
-      // the clip falls backwards: face the shooter so the body goes down along the shot; a wall there: the other way
+      // v6.21: which death: a blast throws the body (knock-back), a shot in the back drops it face down (collapse),
+      // otherwise mostly the classic fall back, sometimes the collapse; headshots drop fastest
+      const from = t._lastDir && Math.hypot(t._lastDir.x, t._lastDir.z) > 0.05, fwdX = -Math.sin(t.yaw), fwdZ = -Math.cos(t.yaw);
+      const inBack = from && (dx * fwdX + dz * fwdZ) > 0.35;
+      let clip = blast ? 1 : inBack ? 2 : head ? 0 : (Math.random() < 0.3 ? 2 : 0);
+      if (!(BV.Real && BV.Real.clips && BV.Real.clips['Death0' + (clip + 1)])) clip = 0;
+      if (BV._forceDeath != null) clip = BV._forceDeath;
+      const backFall = clip !== 2;   // Death01 / knock-back fall backwards; the collapse goes down forwards
+      // face the shooter (back falls) or away (collapse) so the body goes down along the shot; a wall there: the other way
       const clear = (sx, sz) => !BV.Physics.collide(t.pos.x + sx * 1.3, t.pos.y + 0.5, t.pos.z + sz * 1.3, 0.3, 0.6) && BV.Physics.los({ x: t.pos.x, y: t.pos.y + 0.9, z: t.pos.z }, { x: t.pos.x + sx * 1.5, y: t.pos.y + 0.9, z: t.pos.z + sz * 1.5 });
       if (!clear(dx, dz)) { if (clear(-dx, -dz)) { dx = -dx; dz = -dz; } }
-      t._death = { yaw0: t.yaw, yaw1: Math.atan2(dx, dz) + (BV.DEATH_FALL_BACK ? 0 : Math.PI), vx: dx * (blast ? 4.5 : head ? 1.2 : 2.0), vz: dz * (blast ? 4.5 : head ? 1.2 : 2.0),
-        speed: head ? 1.35 : blast ? 1.25 : 1, head: !!head, blast, pool: false };
+      t._death = { yaw0: t.yaw, yaw1: Math.atan2(dx, dz) + (backFall ? 0 : Math.PI), vx: dx * (blast ? 4.5 : head ? 1.2 : 2.0), vz: dz * (blast ? 4.5 : head ? 1.2 : 2.0),
+        speed: clip === 2 ? 1.6 : head ? 1.35 : blast ? 1.1 : 1, head: !!head, blast, pool: false, clip };
     }
     this.cancelObjective(t);
     if (attacker && attacker !== t && attacker.team === t.team) {   // the player killed a teammate: no reward, a point off

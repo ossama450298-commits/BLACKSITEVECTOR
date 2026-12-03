@@ -7,6 +7,7 @@ BLACKSITE: VECTOR es un juego original. Los recursos externos tienen licencias l
 |---|---|---|---|
 | [Rigged and Textured Mid-Poly Soldier](https://sketchfab.com/3d-models/rigged-and-textured-mid-poly-soldier-29883983eddd4808a4f90aec5ca57f16) | DenisAlbu | CC BY-SA 4.0 | Operadores Vanguard y Raven (texturas reducidas a 512 px; Raven con tinte propio) |
 | Universal Animation Library [Standard] | Quaternius | CC0 1.0 | 15 animaciones, adaptadas al esqueleto Mixamo del soldado |
+| Universal Animation Library 2 [Standard] | Quaternius | CC0 1.0 | 2 animaciones (Hit_Knockback y LayToIdle reproducida al revés), adaptadas al esqueleto del soldado como muertes por explosión y por disparo en la espalda |
 
 ## Armas (todas de Sketchfab, CC BY 4.0)
 | Arma del juego | Modelo | Autor |
