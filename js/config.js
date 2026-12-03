@@ -6,7 +6,7 @@
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.21.0';
+BV.VERSION = '6.22.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -167,6 +167,7 @@ BV.RULES = {
 
 /* ---------- Settings (persisted) ----------------------------------- */
 BV.DEFAULT_SETTINGS = {
+  lang: '',   // '' = from the browser (i18n.js), 'en' or 'es'
   style: 'modern',        // modern (PBR, default since v3.0) | classic (GoldSrc-era)
   quality: 'medium',      // low | medium | high | ultra
   fov: 74,

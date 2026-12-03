@@ -299,6 +299,69 @@ body.classic .buy-item:hover { background: #474b3f; border-color: #a38a46; }
 .seg button.locked { opacity: 0.45; }
 .seg button.locked:hover { opacity: 0.8; }
 
+/* ===== v6.22 main menu: icon buttons, briefing / news cards, two-column setup with map cards ===== */
+.menu-frame { transition: width 0.25s ease; }
+.menu-frame.wide { width: min(980px, 88vw); }
+.btn.ib { display: flex; align-items: center; gap: 14px; padding-top: 10px; padding-bottom: 10px; }
+.btn.ib i { flex: 0 0 22px; width: 22px; height: 22px; color: var(--amber); opacity: 0.9; display: inline-flex; }
+.btn.ib i svg { width: 100%; height: 100%; }
+.btn.ib span { display: flex; flex-direction: column; line-height: 1.15; }
+.btn.ib small { font-size: 12px; font-weight: 400; color: var(--ink-dim); margin-top: 3px; letter-spacing: 0.01em; }
+.btn.ib small:empty { display: none; }
+.btn.quick { background: linear-gradient(90deg, rgba(227,167,47,0.28), rgba(227,167,47,0.06)); border-left-color: var(--amber); }
+.btn.quick span { font-size: 1.12em; }
+.btn.quick:hover { background: linear-gradient(90deg, rgba(227,167,47,0.42), rgba(227,167,47,0.1)); }
+.btn.ghost.ib i { color: var(--ink-dim); }
+.menu-side { position: absolute; right: 5vw; top: 14vh; width: min(360px, 28vw); display: flex; flex-direction: column; gap: 16px; }
+.menu-side.hidden { display: none; }
+.side-card { background: linear-gradient(160deg, rgba(30,33,27,0.72), rgba(16,18,14,0.84)); backdrop-filter: blur(10px); border: 1px solid var(--line); border-top: 3px solid var(--amber); padding: 14px 16px 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+.card-label { font-size: 12px; color: var(--amber); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px; display: flex; justify-content: space-between; }
+.card-label span { color: var(--ink-dim); letter-spacing: 0.02em; text-transform: none; }
+.brief-map { position: relative; height: 92px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
+.brief-map::after, .map-card::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0 2px, transparent 2px 4px), linear-gradient(0deg, rgba(0,0,0,0.82), rgba(0,0,0,0.35) 75%, rgba(0,0,0,0.15)); pointer-events: none; }
+.map-card b, .map-card span, .map-card i, .brief-map b, .brief-map span { text-shadow: 0 1px 3px rgba(0,0,0,0.85); }
+.brief-map b { font-family: var(--title-font); font-weight: normal; font-size: 24px; color: #fff8e4; position: relative; z-index: 1; letter-spacing: 0.02em; }
+.brief-map span { font-size: 13px; color: #e8e0c8; position: relative; z-index: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.chips span { font-size: 12px; color: var(--ink); background: rgba(255,255,255,0.06); border: 1px solid var(--line); padding: 3px 8px; }
+#news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#news-list li { font-size: 13px; color: var(--ink-dim); line-height: 1.35; display: flex; gap: 10px; }
+#news-list li b { flex: 0 0 38px; color: var(--amber); font-weight: 600; }
+.setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 26px; }
+.setup-col .opt:first-child { margin-top: 0; }
+.map-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.map-card { position: relative; min-height: 96px; text-align: left; padding: 10px 12px; border: 1px solid rgba(255,255,255,0.1); cursor: pointer; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; color: #fff; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.map-card > * { position: relative; z-index: 1; }
+.map-card b { font-family: var(--title-font); font-weight: normal; font-size: 17px; letter-spacing: 0.02em; color: #fff8e4; }
+.map-card span { font-size: 12px; color: #e6dec6; }
+.map-card em { font-style: normal; font-size: 11px; color: var(--amber); letter-spacing: 0.04em; }
+.map-card i { font-style: normal; font-size: 11px; color: #c9c2ab; }
+.map-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+.map-card.on { outline: 2px solid var(--amber); outline-offset: -2px; box-shadow: 0 0 18px rgba(227,167,47,0.35); }
+.map-card.on::before { content: attr(data-sel); position: absolute; top: 8px; right: 8px; z-index: 2; font-size: 10px; letter-spacing: 0.08em; background: var(--amber); color: #1a1406; padding: 2px 6px; font-weight: 700; }
+.map-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+#char-thumb { width: 84px; height: 116px; }
+.setup-actions { position: sticky; bottom: -20px; margin: 18px -20px -20px; padding: 12px 20px 14px; background: linear-gradient(0deg, rgba(14,16,12,0.98), rgba(14,16,12,0.88)); border-top: 1px solid var(--line); z-index: 3; }
+.setup-actions .btn.primary { font-size: 17px; letter-spacing: 0.04em; }
+@media (max-width: 1100px) { .menu-side { display: none; } }
+@media (max-width: 860px) { .setup-grid { grid-template-columns: 1fr; gap: 6px; } .menu-frame.wide { width: 90vw; left: 5vw; } }
+body.classic .side-card { background: rgba(28,30,26,0.93); backdrop-filter: none; border: 1px solid #5d6052; border-top: 1px solid #8a8c7c; }
+body.classic .map-card b, body.classic .brief-map b { font-family: var(--hud-font); font-weight: bold; }
+@media (max-height: 820px) {
+  .menu-frame { top: 4vh; }
+  .brand { margin-bottom: 14px; }
+  #menu .brand-title { font-size: clamp(28px, 7vh, 60px); }
+  .brand-sub { font-size: 13px; margin-top: 6px; }
+  .brand-status { margin-top: 6px; }
+  .btn.ib { padding-top: 6px; padding-bottom: 6px; margin-bottom: 4px; }
+  .btn.ib small { font-size: 11px; margin-top: 1px; }
+  .group-label { margin: 8px 0 4px; }
+  #menu .panel { padding-top: 12px; padding-bottom: 14px; }
+  .menu-side { top: 8vh; }
+  .map-card { min-height: 78px; }
+}
+#buymenu { max-height: 96vh; overflow-y: auto; scrollbar-width: thin; }   /* v6.22: fits 720p screens */
+
 </style>
 </head>
 <body>
@@ -378,28 +441,36 @@ body.classic .buy-item:hover { background: #474b3f; border-color: #a38a46; }
 
     <section class="panel" id="p-main">
       <div class="group-label">Play</div>
-      <button class="btn" data-go="p-setup">Start Game</button>
-      <button class="btn" data-act="training">Training</button>
+      <button class="btn quick ib" data-act="quick"><i><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></i><span>Quick Play<small id="quick-sub">Last setup</small></span></button>
+      <button class="btn ib" data-go="p-setup"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2"/></svg></i><span>New Operation<small>Team, operator, map, difficulty</small></span></button>
+      <button class="btn ib" data-act="training"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></i><span>Training<small>Shooting range, unlimited ammo</small></span></button>
       <div class="group-label">Options</div>
-      <button class="btn" data-go="p-settings">Settings</button>
-      <button class="btn" data-go="p-about">About</button>
-      <button class="btn ghost" data-act="quit">Quit</button>
+      <button class="btn ib" data-go="p-settings"><i><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></i><span>Settings<small>Graphics, audio, controls</small></span></button>
+      <button class="btn ib" data-go="p-about"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></i><span>About<small>Credits and version</small></span></button>
+      <button class="btn ghost ib" data-act="quit"><i><svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><span>Quit<small></small></span></button>
     </section>
 
-    <section class="panel hidden" id="p-setup">
+    <section class="panel hidden wide" id="p-setup">
       <h3>New operation</h3>
-      <div class="opt"><label>Your team</label><div class="seg" data-key="team"><button data-v="VANGUARD">Vanguard · defend</button><button data-v="RAVEN">Raven · attack</button><button data-v="AUTO">Auto</button></div></div>
-      <div class="opt" id="char-row"><label>Operator</label><div class="char-pick"><div class="seg" id="char-seg"></div><img id="char-thumb" alt=""></div></div>
-      <div class="opt"><label>Map</label><div class="seg" id="map-seg"><button data-map="sector17">Sector-17</button><button data-map="harbor9">Harbor-9</button><button data-map="dustline">Dustline</button></div></div>
-      <div class="opt"><label>Bot difficulty</label><div class="seg" data-key="difficulty"><button data-v="VERY_EASY">Very easy</button><button data-v="EASY">Easy</button><button data-v="NORMAL">Normal</button><button data-v="HARD">Hard</button></div></div>
-      <div class="opt"><label>Team size</label><div class="seg" data-key="teamSize"><button data-v="3">3 v 3</button><button data-v="4">4 v 4</button><button data-v="5">5 v 5</button><button data-v="10" class="big-only">10 v 10</button></div></div>
-      <div class="opt"><label>Match</label><div class="match-fmt">30 rounds · first to 16 wins</div></div>
-      <p class="note" id="setup-note">Raven attacks and must arm the Vector Charge at a bomb site. Vanguard defends.</p>
-      <div class="row"><button class="btn ghost" data-go="p-main">Back</button><button class="btn primary" data-act="start">Deploy</button></div>
+      <div class="setup-grid">
+        <div class="setup-col">
+        <div class="opt"><label>Your team</label><div class="seg" data-key="team"><button data-v="VANGUARD">Vanguard · defend</button><button data-v="RAVEN">Raven · attack</button><button data-v="AUTO">Auto</button></div></div>
+        <div class="opt" id="char-row"><label>Operator</label><div class="char-pick"><div class="seg" id="char-seg"></div><img id="char-thumb" alt=""></div></div>
+        <div class="opt"><label>Bot difficulty</label><div class="seg" data-key="difficulty"><button data-v="VERY_EASY">Very easy</button><button data-v="EASY">Easy</button><button data-v="NORMAL">Normal</button><button data-v="HARD">Hard</button></div></div>
+        <div class="opt"><label>Team size</label><div class="seg" data-key="teamSize"><button data-v="3">3 v 3</button><button data-v="4">4 v 4</button><button data-v="5">5 v 5</button><button data-v="10" class="big-only">10 v 10</button></div></div>
+        <div class="opt"><label>Match</label><div class="match-fmt">30 rounds · first to 16 wins</div></div>
+        </div>
+        <div class="setup-col">
+          <div class="opt"><label>Map <b id="map-pick-name"></b></label><div class="map-cards" id="map-seg"></div></div>
+        <p class="note" id="setup-note">Raven attacks and must arm the Vector Charge at a bomb site. Vanguard defends.</p>
+        </div>
+      </div>
+      <div class="row setup-actions"><button class="btn ghost" data-go="p-main">Back</button><button class="btn primary" data-act="start">Deploy</button></div>
     </section>
 
     <section class="panel hidden" id="p-settings">
       <h3>Settings</h3>
+      <div class="opt"><label>Language · Idioma</label><div class="seg" data-set="lang"><button data-v="en">English</button><button data-v="es">Español</button></div></div>
       <div class="tabs"><button class="tab on" data-tab="t-gfx">Graphics</button><button class="tab" data-tab="t-aud">Audio</button><button class="tab" data-tab="t-ctl">Controls</button></div>
       <div class="tabpane" id="t-gfx">
         <div class="opt"><label>Visual style</label><div class="seg" data-set="style"><button data-v="classic">Classic (2000s)</button><button data-v="modern">Modern</button></div><small class="hint">Changing the style reloads the game</small></div>
@@ -451,6 +522,11 @@ body.classic .buy-item:hover { background: #474b3f; border-color: #a38a46; }
       <div class="row"><button class="btn" data-go="p-main">Return to menu</button></div>
     </section>
   </div>
+  <aside class="menu-side" id="menu-side">
+      <div class="side-card" id="brief"></div>
+      <div class="side-card" id="news"><div class="card-label">What's new <span id="news-ver"></span></div><ul id="news-list"></ul></div>
+    </aside>
+
   <footer class="menu-foot">Click Deploy to lock the mouse · Esc pauses · An original game, not affiliated with any other franchise</footer>
 </div>
 
@@ -4834,7 +4910,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.21.0';
+BV.VERSION = '6.22.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -4995,6 +5071,7 @@ BV.RULES = {
 
 /* ---------- Settings (persisted) ----------------------------------- */
 BV.DEFAULT_SETTINGS = {
+  lang: '',   // '' = from the browser (i18n.js), 'en' or 'es'
   style: 'modern',        // modern (PBR, default since v3.0) | classic (GoldSrc-era)
   quality: 'medium',      // low | medium | high | ultra
   fov: 74,
@@ -14199,6 +14276,169 @@ BV.CHAR_THUMBS = {"VANGUARD": ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABA
 
 </script>
 <script>
+/* js/i18n.js */
+/* =====================================================================
+   i18n.js — Spanish / English. The interface is written in English;
+   with Spanish selected, every text that appears on screen (menus, HUD,
+   notices, buy menu, scoreboard, round results) is translated as it is
+   shown: exact phrases from a dictionary, plus templates with values.
+   A MutationObserver catches texts that the game writes at run time.
+   ===================================================================== */
+'use strict';
+BV.LANG = (BV.settings && (BV.settings.lang === 'es' || BV.settings.lang === 'en')) ? BV.settings.lang
+  : (((navigator.language || '') + '').toLowerCase().indexOf('es') === 0 ? 'es' : 'en');
+(function () {
+  const ES = {
+    // ---- main menu ----
+    'Play': 'Jugar', 'Quick Play': 'Partida rápida', 'Last setup': 'Última configuración', 'New Operation': 'Nueva operación', 'New operation': 'Nueva operación',
+    'Team, operator, map, difficulty': 'Equipo, operador, mapa, dificultad', 'Training': 'Entrenamiento', 'Shooting range, unlimited ammo': 'Campo de tiro, munición ilimitada',
+    'Options': 'Opciones', 'Settings': 'Ajustes', 'Graphics, audio, controls': 'Gráficos, sonido, controles', 'About': 'Acerca de', 'Credits and version': 'Créditos y versión',
+    'Quit': 'Salir', "What's new": 'Novedades', 'Current operation': 'Operación actual', 'Change map': 'Cambiar mapa',
+    'Click Deploy to lock the mouse · Esc pauses · An original game, not affiliated with any other franchise': 'Pulsa Desplegar para capturar el ratón · Esc pausa · Un juego original, sin relación con ninguna otra franquicia',
+    // ---- setup ----
+    'Your team': 'Tu equipo', 'Vanguard · defend': 'Vanguard · defiende', 'Raven · attack': 'Raven · ataca', 'Vanguard · rescue': 'Vanguard · rescata', 'Raven · guard': 'Raven · custodia',
+    'Auto': 'Automático', 'Auto team': 'Equipo automático', 'Operator': 'Operador', 'Mercenary': 'Mercenario', 'Night Ops': 'Operaciones nocturnas', 'Bot difficulty': 'Dificultad de los bots',
+    'Very easy': 'Muy fácil', 'Easy': 'Fácil', 'Normal': 'Normal', 'Hard': 'Difícil', 'Team size': 'Tamaño de los equipos', 'Match': 'Partida',
+    '30 rounds · first to 16 wins': '30 rondas · gana el primero en llegar a 16', 'Map': 'Mapa', 'Back': 'Volver', 'Deploy': 'Desplegar',
+    'Vanguard must rescue the hostages; Raven guards them.': 'Vanguard debe rescatar a los rehenes; Raven los custodia.',
+    'Bomb defusal': 'Desactivación de bomba', 'Bomb defusal · 10 v 10': 'Desactivación de bomba · 10 v 10', 'Hostage rescue': 'Rescate de rehenes',
+    'Dusk': 'Atardecer', 'Night': 'Noche', 'Midday': 'Mediodía', 'Day': 'Día', 'Small': 'Pequeño', 'Medium': 'Media', 'Large': 'Grande', 'Language · Idioma': 'Idioma · Language', '2 rooms': '2 salas',
+    'Freight compound at dusk': 'Recinto de mercancías al atardecer', 'Container port at night': 'Puerto de contenedores de noche', 'Desert town at midday': 'Pueblo del desierto a mediodía',
+    'Office floor · hostage rescue': 'Planta de oficinas · rescate de rehenes', 'Freight rail yard at night · 3 sites': 'Playa de vías de mercancías de noche · 3 zonas',
+    // ---- settings ----
+    'Graphics': 'Gráficos', 'Audio': 'Sonido', 'Controls': 'Controles', 'Visual style': 'Estilo visual', 'Classic (2000s)': 'Clásico (años 2000)', 'Modern': 'Moderno',
+    'Changing the style reloads the game': 'Cambiar el estilo recarga el juego', 'Render quality': 'Calidad gráfica', 'Low': 'Baja', 'High': 'Alta', 'Ultra': 'Ultra',
+    'Texture resolution changes after reloading the page': 'La resolución de las texturas cambia al recargar la página', 'Field of view': 'Campo de visión',
+    'Retro pixel filtering': 'Filtrado de píxeles retro', 'Off': 'No', 'On': 'Sí', 'Ambient occlusion': 'Oclusión ambiental',
+    'Contact shadows in corners and under objects (High / Ultra)': 'Sombras de contacto en rincones y bajo los objetos (Alta / Ultra)', 'Sun shafts': 'Rayos de sol',
+    'Particle effects': 'Efectos de partículas', 'Full': 'Completos', 'Reduced': 'Reducidos', 'Weapon bob': 'Balanceo del arma', 'FPS counter': 'Contador de FPS', 'Hidden': 'Oculto', 'Shown': 'Visible',
+    'Master volume': 'Volumen general', 'Effects volume': 'Volumen de efectos', 'Music volume': 'Volumen de la música', 'Mouse sensitivity': 'Sensibilidad del ratón', 'Invert mouse Y': 'Invertir eje Y del ratón',
+    'Language': 'Idioma',
+    'Move': 'Moverse', 'Sprint': 'Correr', 'Crouch': 'Agacharse', 'Space': 'Espacio', 'Jump': 'Saltar', 'Left click': 'Clic izquierdo', 'Fire': 'Disparar', 'Right click': 'Clic derecho',
+    'Scope (Kestrel-5, Lynx-7)': 'Mira telescópica (Kestrel-5, Lynx-7)', 'Reload': 'Recargar', '1 2 3 4 / wheel / Q': '1 2 3 4 / rueda / Q', 'Weapons / last weapon': 'Armas / arma anterior',
+    'Drop weapon': 'Soltar arma', 'E (tap)': 'E (pulsar)', 'Swap with weapon on the floor': 'Cambiar por el arma del suelo', 'Charge in hand': 'Carga en la mano',
+    'Hold fire / E': 'Mantener disparo / E', 'Arm the charge inside a site': 'Armar la carga dentro de una zona', 'First / third person': 'Primera / tercera persona',
+    'E (hostage)': 'E (rehén)', 'Follow me / wait here (MERIDIAN)': 'Sígueme / espera aquí (MERIDIAN)', 'Suppressor on / off (Warden .45 SD, Shade-4 SD)': 'Silenciador sí / no (Warden .45 SD, Shade-4 SD)',
+    '4 again': '4 otra vez', 'Next grenade type': 'Siguiente tipo de granada', 'E (hold)': 'E (mantener)', 'Arm / disarm charge': 'Armar / desactivar la carga', 'Buy menu': 'Menú de compra',
+    'Scoreboard': 'Marcador', 'Pause menu': 'Menú de pausa', 'Inspect weapon': 'Inspeccionar arma', 'Switch shoulder (third person)': 'Cambiar de hombro (tercera persona)',
+    // ---- about / quit / pause / match over ----
+    'BLACKSITE: VECTOR is an original round-based tactical shooter in the spirit of turn-of-the-millennium PC shooters: low-poly models, baked lighting, hitscan weapons with real recoil, an economy and one life per round.':
+      'BLACKSITE: VECTOR es un shooter táctico por rondas original, al estilo de los shooters de PC del cambio de milenio: modelos sencillos, iluminación precalculada, armas de impacto instantáneo con retroceso real, economía y una vida por ronda.',
+    'Two fictional private forces fight over a decommissioned freight compound. Raven carries the Vector Charge; Vanguard holds the line. Every model, texture, sound and line of music is generated by code at runtime.':
+      'Dos fuerzas privadas ficticias luchan por un recinto de mercancías abandonado. Raven lleva la carga Vector; Vanguard defiende. Los sonidos y la música se generan por código mientras juegas.',
+    'Built with HTML5, CSS3, JavaScript and Three.js r128 (MIT). Version': 'Hecho con HTML5, CSS3, JavaScript y Three.js r128 (MIT). Versión',
+    'Session closed': 'Sesión cerrada', 'You can close this tab now. Thanks for playing BLACKSITE: VECTOR.': 'Ya puedes cerrar esta pestaña. Gracias por jugar a BLACKSITE: VECTOR.',
+    'Return to menu': 'Volver al menú', 'Paused': 'En pausa', 'Resume': 'Continuar', 'Restart match': 'Reiniciar partida', 'Quit to menu': 'Salir al menú',
+    'VICTORY': 'VICTORIA', 'DEFEAT': 'DERROTA', 'DRAW': 'EMPATE', 'Keep playing?': '¿Seguir jugando?', 'Yes — next map': 'Sí — siguiente mapa', 'No — main menu': 'No — menú principal', 'Keep playing': 'Seguir jugando',
+    'Deploying operators…': 'Desplegando operadores…', 'WebGL is not available in this browser. Enable hardware acceleration and reload.': 'WebGL no está disponible en este navegador. Activa la aceleración por hardware y recarga.',
+    // ---- in game ----
+    'Go! Go! Go!': '¡Vamos, vamos, vamos!', 'Helmet!': '¡Casco!', 'Hostage is following you — bring them to the street': 'El rehén te sigue — llévalo a la calle',
+    'Hostage: waiting here': 'Rehén: esperando aquí', 'The charge has been dropped': 'La carga ha caído al suelo', 'You killed a hostage — $1000 penalty': 'Has matado a un rehén — multa de $1000',
+    'You killed a teammate': 'Has matado a un compañero', 'You picked up the charge': 'Has cogido la carga', 'Your helmet stopped a headshot': 'Tu casco ha parado un tiro a la cabeza',
+    'Right shoulder (X)': 'Hombro derecho (X)', 'Left shoulder (X)': 'Hombro izquierdo (X)', 'Third-person view (V) · X: switch shoulder': 'Tercera persona (V) · X: cambiar de hombro', 'First-person view (V)': 'Primera persona (V)',
+    'You carry the charge this round': 'Llevas la carga esta ronda', 'Buying is only possible in your spawn zone': 'Solo puedes comprar en tu zona de inicio', 'Buy time is over': 'Se acabó el tiempo de compra',
+    'Suppressor on': 'Silenciador puesto', 'Suppressor off': 'Silenciador quitado', 'TIEBREAKER — 15-15: the next round decides the match': 'DESEMPATE — 15-15: la próxima ronda decide la partida',
+    'Recording 5 s… keep the buy menu open': 'Grabando 5 s… mantén abierto el menú de compra',
+    'All defenders down — plant the charge before time runs out': 'Defensores eliminados — planta la carga antes de que acabe el tiempo', 'All defenders down — the enemy must still plant': 'Defensores eliminados — el enemigo aún tiene que plantar',
+    'All the hostages were rescued': 'Todos los rehenes han sido rescatados', 'Already equipped — ammo refilled': 'Ya la llevas — munición repuesta', 'Attackers eliminated': 'Atacantes eliminados', 'Defenders eliminated': 'Defensores eliminados',
+    'Find the hostages (A: conference, B: executive suite) and press E': 'Encuentra a los rehenes (A: sala de reuniones, B: despacho de dirección) y pulsa E',
+    'Get inside site A or B to arm the charge': 'Entra en la zona A o B para armar la carga', 'Guard the hostages': 'Custodia a los rehenes', 'Hold E to arm the charge': 'Mantén E para armar la carga', 'Hold E to disarm': 'Mantén E para desactivar',
+    'Hostage rescued': 'Rehén rescatado', 'Hostage': 'Rehén', 'Keep the hostages — stop Vanguard reaching them': 'Retén a los rehenes — que Vanguard no llegue a ellos',
+    'Not available for your team': 'No disponible para tu equipo', 'Not enough cash': 'No tienes suficiente dinero', 'Police special · you can buy it on either team': 'Especial de policía · se puede comprar en ambos equipos',
+    'Press B to buy': 'Pulsa B para comprar', 'Press E — the hostage follows you': 'Pulsa E — el rehén te sigue', 'Press E — the hostage waits here': 'Pulsa E — el rehén espera aquí', 'Purchased': 'Comprado',
+    'Rescue the hostages — bring them to the street': 'Rescata a los rehenes — llévalos a la calle', 'Return to your spawn zone to buy': 'Vuelve a tu zona de inicio para comprar',
+    'Shoot the targets · buy anything with B · Esc for menu': 'Dispara a las dianas · compra lo que quieras con B · Esc para el menú', 'Stand still while arming the charge': 'Quédate quieto mientras armas la carga',
+    'The Vector Charge detonated': 'La carga Vector ha explotado', 'The Vector Charge was disarmed': 'La carga Vector ha sido desactivada', 'The charge is on the ground — pick it up': 'La carga está en el suelo — cógela',
+    'The charge is on the ground — recover it': 'La carga está en el suelo — recupérala', 'Time expired — the hostages stay': 'Se acabó el tiempo — los rehenes se quedan', 'Time expired — the sites held': 'Se acabó el tiempo — las zonas resistieron',
+    'Training range — targets respawn, ammo is unlimited': 'Campo de entrenamiento — las dianas reaparecen, munición ilimitada', 'Wait for the round to start to arm the charge': 'Espera a que empiece la ronda para armar la carga',
+    'You are dead': 'Estás muerto', 'Vector Charge': 'Carga Vector', 'Training ': 'Entrenamiento ', 'Click to switch the spectated player': 'Haz clic para cambiar de jugador observado', 'You died': 'Has muerto',
+    'Raven win the round': 'Raven gana la ronda', 'Vanguard win the round': 'Vanguard gana la ronda', 'Round draw': 'Ronda empatada', 'Buy': 'Comprar', 'Gear': 'Equipo', 'Grenades': 'Granadas', 'Pistols': 'Pistolas',
+    'Rifles': 'Rifles', 'SMGs': 'Subfusiles', 'Heavy': 'Pesadas', 'Snipers': 'Francotiradores', 'Melee': 'Cuerpo a cuerpo', 'Shotguns': 'Escopetas', 'Equipment': 'Equipo',
+    'Plate armour': 'Chaleco antibalas', 'Helmet': 'Casco', 'Defuse kit': 'Kit de desactivación', 'Ballistic shield': 'Escudo balístico',
+    'Absorbs a share of damage to head and body': 'Absorbe parte del daño en la cabeza y el cuerpo', 'Stops one bullet to the head (not sniper rounds)': 'Para una bala a la cabeza (no las de francotirador)',
+    'Defuse in 3.5 s instead of 6.5 s · Vanguard': 'Desactiva en 3,5 s en lugar de 6,5 s · Vanguard', 'Stops bullets from the front · pistol only · Vanguard': 'Para las balas de frente · solo con pistola · Vanguard',
+    'Kills': 'Bajas', 'Deaths': 'Muertes', 'Score': 'Puntos', 'Ping': 'Ping', 'Name': 'Nombre', 'Money': 'Dinero', 'Player': 'Jugador', 'Alive': 'Vivo', 'Dead': 'Muerto', 'Bot': 'Bot', 'You': 'Tú',
+    'IN SITE A': 'EN ZONA A', 'IN SITE B': 'EN ZONA B', 'IN SITE C': 'EN ZONA C', 'ARMING CHARGE': 'ARMANDO CARGA', 'DISARMING CHARGE': 'DESACTIVANDO CARGA', 'Arming charge': 'Armando carga', 'Disarming charge': 'Desactivando carga',
+    'Next': 'Siguiente', 'next': 'siguiente', 'Shots': 'Disparos', 'Hits': 'Impactos', 'Headshots': 'Tiros a la cabeza', 'Accuracy': 'Precisión', 'SELECTED': 'ELEGIDO'
+  };
+  // templates (values kept): [regex, replacement]
+  const RX = [
+    [/^Halftime — sides switched\. You are now attacking$/, 'Descanso — cambio de lado. Ahora atacas'], [/^Halftime — sides switched\. You are now defending$/, 'Descanso — cambio de lado. Ahora defiendes'],
+    [/^Hostage rescued · \+\$1000$/, 'Rehén rescatado · +$1000'], [/^Picked up (.+)$/, 'Has cogido: $1'], [/^Press E to swap for (.+)$/, 'Pulsa E para cambiarla por: $1'],
+    [/^Vector Charge armed at Site (.+)$/, 'Carga Vector armada en la zona $1'], [/^(.+) carries the charge this round$/, '$1 lleva la carga esta ronda'],
+    [/^Calidad automática: (.*)$/, 'Calidad automática: $1'], [/^Defend sites (.+)$/, 'Defiende las zonas $1'], [/^Hold sites (.+)$/, 'Defiende las zonas $1'],
+    [/^Escort the charge carrier to site (.+)$/, 'Escolta al portador de la carga hasta la zona $1'], [/^You carry the charge — reach site (.+) and hold E$/, 'Llevas la carga — llega a la zona $1 y mantén E'],
+    [/^You carry the charge — reach site (.+)$/, 'Llevas la carga — llega a la zona $1'], [/^(.+) carries the charge — escort them to site (.+)$/, '$1 lleva la carga — escóltalo hasta la zona $2'],
+    [/^Raven attacks and must arm the Vector Charge at site (.+)\. Vanguard defends\.$/, 'Raven ataca y debe armar la carga Vector en la zona $1. Vanguard defiende.'],
+    [/^Loading Railyard-12 for 10 v 10…$/, 'Cargando Railyard-12 para 10 v 10…'], [/^Loading (.+)…$/, 'Cargando $1…'], [/^Next map: (.+) — (.+)$/, (m, a, b) => 'Siguiente mapa: ' + a + ' — ' + tr(b)],
+    [/^Spectating (.+)$/, 'Observando a $1'], [/^Round (\d+) · (.+) bots · first to (\d+)$/, (m, r, d, n) => 'Ronda ' + r + ' · bots ' + (tr(d.charAt(0).toUpperCase() + d.slice(1)) || d).toLowerCase() + ' · gana quien llegue a ' + n],
+    [/^Round (\d+)$/, 'Ronda $1'], [/^Charge armed at site (.+) — disarm it \(hold E\)$/, 'Carga armada en la zona $1 — desactívala (mantén E)'], [/^Charge armed at site (.+) — protect it$/, 'Carga armada en la zona $1 — protégela'],
+    [/^Blinds whoever looks at it · max (\d+)$/, 'Ciega a quien la mira · máx. $1'], [/^Fragmentation · (.+) m radius$/, 'Fragmentación · radio de $1 m'], [/^Smoke screen · 15 s · blocks sight$/, 'Cortina de humo · 15 s · tapa la vista'],
+    [/^Knife · (.+) dmg · (.+) m reach · (.+) s per swing$/, 'Cuchillo · $1 de daño · $2 m de alcance · $3 s por golpe'],
+    [/^HOSTAGES · (\d+) held · (\d+) following · (\d+) rescued$/, 'REHENES · $1 retenidos · $2 siguiéndote · $3 rescatados'],
+    [/^Your record: (\d+) kills · (\d+) deaths · (\d+) headshot hits · (\d+)% accuracy$/, 'Tu balance: $1 bajas · $2 muertes · $3 tiros a la cabeza · $4 % de precisión'],
+    [/^Uplink established · (.+) · (.+)$/, (m, a, b) => 'Enlace establecido · ' + a + ' · ' + (WX[b] || b)], [/^Vanguard versus Raven · (.+) — (.+)$/, (m, a, b) => 'Vanguard contra Raven · ' + a + ' — ' + (tr(b.charAt(0).toUpperCase() + b.slice(1)) || b).toLowerCase()],
+    [/^(Raven|Vanguard) wins?( the round)?$/, '$1 gana la ronda'], [/^(Raven|Vanguard) wins? the match$/, '$1 gana la partida'], [/^(\d+) v (\d+)$/, '$1 v $2'], [/^Sites (.+)$/, 'Zonas $1'], [/^(Small|Medium|Large) map$/, (m, x) => 'Mapa ' + SZ[x]], [/^(Dusk|Night|Midday|Day) · (Small|Medium|Large)$/, (m, a, b) => ES[a] + ' · ' + SZ[b]]
+  ];
+  const SZ = { Small: 'pequeño', Medium: 'mediano', Large: 'grande' };
+  const WX = { 'dusk, wind 12 km/h NW': 'atardecer, viento de 12 km/h del NO', 'night, light sea breeze': 'noche, ligera brisa marina', 'midday, dry and hot': 'mediodía, seco y caluroso',
+    'daylight, building locked down': 'de día, edificio bloqueado', 'night, freight trains idling': 'noche, trenes de mercancías al ralentí' };
+  Object.assign(ES, { 'Requisition': 'Compras', 'Close [B]': 'Cerrar [B]', 'Shotgun': 'Escopetas', 'Precision': 'Precisión', 'scope': 'mira', 'suppressor (right click)': 'silenciador (clic derecho)',
+    'Raven only': 'Solo Raven', 'Vanguard only': 'Solo Vanguard', 'Police special': 'Especial de policía', 'you can buy it on either team': 'se puede comprar en ambos equipos', 'suppressor': 'silenciador', 'Equipped': 'Equipada', 'Owned': 'En posesión' });
+  RX.push([/^(\d+(?:×\d+)?) dmg$/, '$1 de daño'], [/^Arm the Vector Charge at site (.+)$/, 'Arma la carga Vector en la zona $1'], [/^Rescue the hostages at site (.+)$/, 'Rescata a los rehenes en la zona $1']);
+  Object.assign(ES, { 'TRAINING': 'ENTRENAMIENTO', 'BUY PHASE': 'FASE DE COMPRA', 'CHARGE': 'CARGA', 'CHARGING': 'CARGANDO', 'TIEBREAKER': 'DESEMPATE',
+    'Halftime: sides switch next round': 'Descanso: cambio de lado en la próxima ronda' });
+  RX.push([/^ROUND (\d+)\/(\d+)$/, 'RONDA $1/$2'], [/^FIRST TO (\d+)$/, 'GANA QUIEN LLEGUE A $1'], [/^ROUND (\d+) DECIDES$/, 'LA RONDA $1 DECIDE'],
+    [/^Hold sites (.+) until the timer runs out$/, 'Defiende las zonas $1 hasta que acabe el tiempo']);
+  // the news lines of the main menu
+  Object.assign(ES, {
+    'Three death animations: thrown by blasts, face down when shot in the back': 'Tres animaciones de muerte: despedidos por explosiones, boca abajo si les disparan por la espalda',
+    'Bodies fall along the shot; guns drop from the hands': 'Los cuerpos caen en la dirección del disparo; las armas se caen de las manos',
+    'Bots reload for real and drop their pistols': 'Los bots recargan de verdad y sueltan sus pistolas', 'Empty magazines fall to the floor': 'Los cargadores vacíos caen al suelo',
+    'New grenade throw with the realistic arms': 'Nuevo lanzamiento de granadas con los brazos realistas', 'New menu, in English and Spanish': 'Menú nuevo, en inglés y en español'
+  });
+  function tr(s) {
+    if (BV.LANG !== 'es' || !s) return s;
+    const o = tr0(s); return o !== s ? o.replace(/ or (?=[A-C]\b)/g, ' o ').replace(/ and (?=[A-C]\b)/g, ' y ') : s;
+  }
+  function tr0(s) {
+    if (ES[s] !== undefined) return ES[s];
+    for (const [re, rep] of RX) if (re.test(s)) return s.replace(re, rep);
+    if (s.indexOf(' · ') > 0) {   // "Dusk · Medium", "SECTOR-17 · Raven · 5 v 5 · Very easy": part by part
+      const parts = s.split(' · '), out = parts.map(x => tr0(x)); if (out.some((x, i) => x !== parts[i])) return out.join(' · ');
+    }
+    return s;
+  }
+  BV.tr = tr;
+  // translate a text node keeping its surrounding whitespace
+  const skip = (el) => el && el.closest && el.closest('script, style, #hud-fps, .no-tr');
+  function trNode(n) {
+    const v = n.nodeValue; if (!v || !/[A-Za-z]{2}/.test(v)) return;
+    const t = v.trim(), o = tr(t); if (o !== t) n.nodeValue = v.replace(t, o);
+  }
+  function trTree(root) {
+    if (BV.LANG !== 'es' || !root) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => skip(n.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    const list = []; while (w.nextNode()) list.push(w.currentNode); list.forEach(trNode);
+    if (root.querySelectorAll) root.querySelectorAll('[title]').forEach(e => { const t = e.getAttribute('title'), o = tr(t); if (o !== t) e.setAttribute('title', o); });
+  }
+  BV.i18nTree = trTree;
+  if (BV.LANG === 'es') {
+    document.documentElement.lang = 'es';
+    trTree(document.body);
+    // texts the game writes while running (HUD, notices, buy menu, scoreboard, results)
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (m.type === 'characterData') { if (!skip(m.target.parentElement)) trNode(m.target); }
+        else m.addedNodes.forEach(n => { if (n.nodeType === 3) { if (!skip(n.parentElement)) trNode(n); } else if (n.nodeType === 1) trTree(n); });
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+})();
+
+</script>
+<script>
 /* js/menu.js */
 /* =====================================================================
    menu.js — main menu, match setup, settings, about, pause and
@@ -14209,9 +14449,36 @@ BV.Menu = (function () {
   const $ = (id) => document.getElementById(id);
   let engine = null, returnTo = 'menu';
   const opts = { team: 'RAVEN', difficulty: 'VERY_EASY', teamSize: 5, roundsToWin: 16 };   // every match: first to 16 of 30   // Very easy selected by default
+  // v6.22: the match setup is remembered (it used to reset on every map switch, which reloads the page)
+  if (BV.settings && BV.settings.setup) { const S = BV.settings.setup; for (const k of ['team', 'difficulty', 'teamSize', 'character']) if (S[k] !== undefined) opts[k] = S[k]; }
+  const saveSetup = () => { BV.settings.setup = { team: opts.team, difficulty: opts.difficulty, teamSize: opts.teamSize, character: opts.character }; BV.saveSettings(); refreshQuick(); };
+  /* map facts for the cards and the briefing */
+  const MAPINFO = {
+    sector17:   { mode: 'Bomb defusal', time: 'Dusk', sites: 'A · B', size: 'Medium', grad: 'linear-gradient(160deg,#c98a45 0%,#6d4a3a 45%,#262a2c 100%)' },
+    harbor9:    { mode: 'Bomb defusal', time: 'Night', sites: 'A · B', size: 'Medium', grad: 'linear-gradient(160deg,#2c4a6e 0%,#16263a 50%,#0c1219 100%)' },
+    dustline:   { mode: 'Bomb defusal', time: 'Midday', sites: 'A · B', size: 'Medium', grad: 'linear-gradient(160deg,#f1d9a4 0%,#c99a5c 50%,#6e5034 100%)' },
+    meridian:   { mode: 'Hostage rescue', time: 'Day', sites: '2 rooms', size: 'Small', grad: 'linear-gradient(160deg,#c9d3dc 0%,#7d8b98 50%,#3a4450 100%)' },
+    railyard12: { mode: 'Bomb defusal · 10 v 10', time: 'Night', sites: 'A · B · C', size: 'Large', grad: 'linear-gradient(160deg,#3b4a63 0%,#1d2533 55%,#0b0e14 100%)' }
+  };
+  const NEWS = [
+    ['6.22', 'New menu, in English and Spanish'],
+    ['6.21', 'Three death animations: thrown by blasts, face down when shot in the back'],
+    ['6.20', 'Bodies fall along the shot; guns drop from the hands'],
+    ['6.19', 'Bots reload for real and drop their pistols'],
+    ['6.18', 'Empty magazines fall to the floor'],
+  ];
+  const DIFF = { VERY_EASY: 'Very easy', EASY: 'Easy', NORMAL: 'Normal', HARD: 'Hard' };
+  const mapName = (id) => { const m = BV.MAPS.find(x => x.id === id); return m ? m.name : id; };
+  function refreshQuick() {
+    const q = $('quick-sub'); if (!q) return;
+    const team = opts.team === 'AUTO' ? 'Auto team' : opts.team.charAt(0) + opts.team.slice(1).toLowerCase();
+    q.textContent = mapName(BV.MAP_ID) + ' · ' + team + ' · ' + opts.teamSize + ' v ' + opts.teamSize + ' · ' + (DIFF[opts.difficulty] || opts.difficulty);
+  }
 
   function panel(id) {
     document.querySelectorAll('#menu .panel').forEach(p => p.classList.toggle('hidden', p.id !== id));
+    const fr = document.querySelector('#menu .menu-frame'); if (fr) fr.classList.toggle('wide', id === 'p-setup');
+    const side = $('menu-side'); if (side) side.classList.toggle('hidden', id !== 'p-main');
     const first = $(id).querySelector('button'); if (first) first.focus({ preventScroll: true });
   }
   function syncSeg(seg, val) { seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
@@ -14219,7 +14486,7 @@ BV.Menu = (function () {
     const s = BV.settings;
     document.querySelectorAll('[data-set]').forEach(n => {
       const k = n.dataset.set;
-      if (n.classList.contains('seg')) syncSeg(n, s[k]);
+      if (n.classList.contains('seg')) syncSeg(n, k === 'lang' ? (s.lang || BV.LANG) : s[k]);
       else { n.value = s[k]; const lab = $('v-' + k); if (lab) lab.textContent = k === 'fov' ? s[k] + '°' : (k === 'sensitivity' ? (+s[k]).toFixed(2) : Math.round(s[k] * 100) + '%'); }
     });
   }
@@ -14228,7 +14495,7 @@ BV.Menu = (function () {
     if (typeof BV.DEFAULT_SETTINGS[k] === 'boolean') v = (v === true || v === 'true');
     else if (typeof BV.DEFAULT_SETTINGS[k] === 'number') v = parseFloat(v);
     s[k] = v; BV.saveSettings(); syncSettings();
-    if (k === 'style') { setTimeout(() => location.reload(), 150); return; }
+    if (k === 'style' || k === 'lang') { setTimeout(() => location.reload(), 150); return; }
     if (k === 'retroFilter') BV.Textures.refreshFilters();
     if (k === 'master' || k === 'sfx' || k === 'music') BV.Audio.applyVolumes();
     engine.applySettings();
@@ -14244,14 +14511,14 @@ BV.Menu = (function () {
       if (!(opts.character < list.length)) opts.character = 0;
       seg.innerHTML = '';
       list.forEach((c, i) => { const b = document.createElement('button'); b.textContent = c.name; b.classList.toggle('on', i === opts.character);
-        b.addEventListener('click', () => { opts.character = i; BV.Audio && BV.Audio.ui && BV.Audio.ui('click'); buildCharSeg(); }); seg.appendChild(b); });
+        b.addEventListener('click', () => { opts.character = i; BV.Audio && BV.Audio.ui && BV.Audio.ui('click'); buildCharSeg(); saveSetup(); }); seg.appendChild(b); });
       const th = BV.CHAR_THUMBS && BV.CHAR_THUMBS[opts.team] && BV.CHAR_THUMBS[opts.team][opts.character]; img.src = th || '';
     }
     window.__buildCharSeg = buildCharSeg; buildCharSeg();
     // map selector: the chosen map is built at start-up, so switching saves the choice and reloads
     // subtitle, status line and team roles follow the selected map
     { const M = BV.MAPS.find(m => m.id === BV.MAP_ID) || BV.MAPS[0], hostage = BV.MAP_ID === 'meridian';
-      const WX = { sector17: 'dusk, wind 12 km/h NW', harbor9: 'night, light sea breeze', dustline: 'midday, dry and hot', meridian: 'daylight, building locked down' };
+      const WX = { sector17: 'dusk, wind 12 km/h NW', harbor9: 'night, light sea breeze', dustline: 'midday, dry and hot', meridian: 'daylight, building locked down', railyard12: 'night, freight trains idling' };
       const sub = document.querySelector('.brand-sub'); if (sub) sub.textContent = 'Vanguard versus Raven · ' + M.name + ' — ' + M.desc.toLowerCase();
       const st = document.getElementById('status-line'); if (st) st.textContent = 'Uplink established · ' + M.name + ' · ' + (WX[M.id] || '');
       document.querySelectorAll('[data-key=team] button').forEach(b => {
@@ -14259,18 +14526,33 @@ BV.Menu = (function () {
         if (b.dataset.v === 'RAVEN') b.textContent = hostage ? 'Raven · guard' : 'Raven · attack'; }); }
     const mapSeg = document.getElementById('map-seg');
     if (mapSeg) {
-      // one button per map in BV.MAPS (new maps appear here on their own)
-      mapSeg.innerHTML = BV.MAPS.map(m => `<button data-map="${m.id}" title="${m.desc}">${m.name.charAt(0) + m.name.slice(1).toLowerCase()}</button>`).join('');
+      // v6.22: one card per map in BV.MAPS: colour of its light, name, mode, time of day, size; picking another map saves and reloads
+      mapSeg.innerHTML = BV.MAPS.map(m => { const I = MAPINFO[m.id] || {};
+        return `<button class="map-card" data-sel="${BV.tr ? BV.tr('SELECTED') : 'SELECTED'}" data-map="${m.id}" style="background:${I.grad || '#333'}"><b>${m.name}</b><span>${m.desc}</span><em>${I.mode || ''}</em><i>${I.time || ''} · ${I.size || ''}</i></button>`; }).join('');
+      const pn = $('map-pick-name'); if (pn) pn.textContent = mapName(BV.MAP_ID);
       mapSeg.querySelectorAll('button').forEach(b => {
         b.classList.toggle('on', b.dataset.map === BV.MAP_ID);
         b.addEventListener('click', () => {
           if (b.dataset.map === BV.MAP_ID) return;
-          BV.settings.map = b.dataset.map; BV.saveSettings();
+          BV.settings.map = b.dataset.map; BV.settings.reopen = 'p-setup'; saveSetup();
           const lt = document.getElementById('load-text'), ld = document.getElementById('loading');
-          if (ld) ld.classList.remove('hidden'); if (lt) lt.textContent = 'Loading ' + b.textContent + '…';
+          if (ld) ld.classList.remove('hidden'); if (lt) lt.textContent = 'Loading ' + mapName(b.dataset.map) + '…';
           setTimeout(() => location.reload(), 60);
         });
       });
+    }
+    // briefing card (current map) and what's new
+    { const M = BV.MAPS.find(m => m.id === BV.MAP_ID) || BV.MAPS[0], I = MAPINFO[M.id] || {}, br = $('brief');
+      if (br) br.innerHTML = `<div class="card-label">Current operation</div><div class="brief-map" style="background:${I.grad}"><b>${M.name}</b><span>${M.desc}</span></div>`
+        + `<div class="chips"><span>${I.mode || ''}</span><span>${I.time || ''}</span><span>Sites ${I.sites || ''}</span><span>${I.size || ''} map</span></div>`
+        + `<button class="btn small" data-go="p-setup">Change map</button>`;
+      const nl = $('news-list'); if (nl) nl.innerHTML = NEWS.map(([v, t]) => `<li><b>${v}</b>${t}</li>`).join('');
+      const nv = $('news-ver'); if (nv) nv.textContent = 'v' + BV.VERSION; }
+    refreshQuick();
+    if (BV.settings.reopen) {   // back on the setup screen after switching map (the page reloads): once loading is over
+      const r = BV.settings.reopen; delete BV.settings.reopen; BV.saveSettings(); let n = 0;
+      const tryOpen = () => { const ld = $('loading'); if (engine.state === 'menu' && ld && ld.classList.contains('hidden')) panel(r); else if (n++ < 100) setTimeout(tryOpen, 200); };
+      setTimeout(tryOpen, 200);
     }
     // keep the title inside the menu frame at any window size: shrink until no word overflows
     const fitTitle = () => {
@@ -14300,7 +14582,7 @@ BV.Menu = (function () {
           if (ld) ld.classList.remove('hidden'); if (lt) lt.textContent = 'Loading Railyard-12 for 10 v 10…';
           setTimeout(() => location.reload(), 60); return;
         }
-        const k = seg.dataset.key; opts[k] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (k === 'team') buildCharSeg();
+        const k = seg.dataset.key; opts[k] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (k === 'team') { opts.character = 0; buildCharSeg(); } saveSetup();
         syncSeg(seg, opts[k]); BV.Audio.ui('click');
       });
     });
@@ -14328,7 +14610,7 @@ BV.Menu = (function () {
 
   function action(a) {
     switch (a) {
-      case 'start': BV.Audio.ui('click'); engine.startMatch(Object.assign({}, opts)); break;
+      case 'start': case 'quick': BV.Audio.ui('click'); engine.startMatch(Object.assign({}, opts)); break;
       case 'training': BV.Audio.ui('click'); engine.startMatch({ training: true, team: 'VANGUARD', difficulty: 'NORMAL' }); break;
       case 'quit': BV.Audio.ui('back'); panel('p-quit'); try { window.close(); } catch (e) { } break;
       case 'resume': engine.resume(); break;

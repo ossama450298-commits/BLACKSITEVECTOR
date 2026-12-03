@@ -88,28 +88,36 @@
 
     <section class="panel" id="p-main">
       <div class="group-label">Play</div>
-      <button class="btn" data-go="p-setup">Start Game</button>
-      <button class="btn" data-act="training">Training</button>
+      <button class="btn quick ib" data-act="quick"><i><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></i><span>Quick Play<small id="quick-sub">Last setup</small></span></button>
+      <button class="btn ib" data-go="p-setup"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2"/></svg></i><span>New Operation<small>Team, operator, map, difficulty</small></span></button>
+      <button class="btn ib" data-act="training"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></i><span>Training<small>Shooting range, unlimited ammo</small></span></button>
       <div class="group-label">Options</div>
-      <button class="btn" data-go="p-settings">Settings</button>
-      <button class="btn" data-go="p-about">About</button>
-      <button class="btn ghost" data-act="quit">Quit</button>
+      <button class="btn ib" data-go="p-settings"><i><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></i><span>Settings<small>Graphics, audio, controls</small></span></button>
+      <button class="btn ib" data-go="p-about"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></i><span>About<small>Credits and version</small></span></button>
+      <button class="btn ghost ib" data-act="quit"><i><svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><span>Quit<small></small></span></button>
     </section>
 
-    <section class="panel hidden" id="p-setup">
+    <section class="panel hidden wide" id="p-setup">
       <h3>New operation</h3>
-      <div class="opt"><label>Your team</label><div class="seg" data-key="team"><button data-v="VANGUARD">Vanguard · defend</button><button data-v="RAVEN">Raven · attack</button><button data-v="AUTO">Auto</button></div></div>
-      <div class="opt" id="char-row"><label>Operator</label><div class="char-pick"><div class="seg" id="char-seg"></div><img id="char-thumb" alt=""></div></div>
-      <div class="opt"><label>Map</label><div class="seg" id="map-seg"><button data-map="sector17">Sector-17</button><button data-map="harbor9">Harbor-9</button><button data-map="dustline">Dustline</button></div></div>
-      <div class="opt"><label>Bot difficulty</label><div class="seg" data-key="difficulty"><button data-v="VERY_EASY">Very easy</button><button data-v="EASY">Easy</button><button data-v="NORMAL">Normal</button><button data-v="HARD">Hard</button></div></div>
-      <div class="opt"><label>Team size</label><div class="seg" data-key="teamSize"><button data-v="3">3 v 3</button><button data-v="4">4 v 4</button><button data-v="5">5 v 5</button><button data-v="10" class="big-only">10 v 10</button></div></div>
-      <div class="opt"><label>Match</label><div class="match-fmt">30 rounds · first to 16 wins</div></div>
-      <p class="note" id="setup-note">Raven attacks and must arm the Vector Charge at a bomb site. Vanguard defends.</p>
-      <div class="row"><button class="btn ghost" data-go="p-main">Back</button><button class="btn primary" data-act="start">Deploy</button></div>
+      <div class="setup-grid">
+        <div class="setup-col">
+        <div class="opt"><label>Your team</label><div class="seg" data-key="team"><button data-v="VANGUARD">Vanguard · defend</button><button data-v="RAVEN">Raven · attack</button><button data-v="AUTO">Auto</button></div></div>
+        <div class="opt" id="char-row"><label>Operator</label><div class="char-pick"><div class="seg" id="char-seg"></div><img id="char-thumb" alt=""></div></div>
+        <div class="opt"><label>Bot difficulty</label><div class="seg" data-key="difficulty"><button data-v="VERY_EASY">Very easy</button><button data-v="EASY">Easy</button><button data-v="NORMAL">Normal</button><button data-v="HARD">Hard</button></div></div>
+        <div class="opt"><label>Team size</label><div class="seg" data-key="teamSize"><button data-v="3">3 v 3</button><button data-v="4">4 v 4</button><button data-v="5">5 v 5</button><button data-v="10" class="big-only">10 v 10</button></div></div>
+        <div class="opt"><label>Match</label><div class="match-fmt">30 rounds · first to 16 wins</div></div>
+        </div>
+        <div class="setup-col">
+          <div class="opt"><label>Map <b id="map-pick-name"></b></label><div class="map-cards" id="map-seg"></div></div>
+        <p class="note" id="setup-note">Raven attacks and must arm the Vector Charge at a bomb site. Vanguard defends.</p>
+        </div>
+      </div>
+      <div class="row setup-actions"><button class="btn ghost" data-go="p-main">Back</button><button class="btn primary" data-act="start">Deploy</button></div>
     </section>
 
     <section class="panel hidden" id="p-settings">
       <h3>Settings</h3>
+      <div class="opt"><label>Language · Idioma</label><div class="seg" data-set="lang"><button data-v="en">English</button><button data-v="es">Español</button></div></div>
       <div class="tabs"><button class="tab on" data-tab="t-gfx">Graphics</button><button class="tab" data-tab="t-aud">Audio</button><button class="tab" data-tab="t-ctl">Controls</button></div>
       <div class="tabpane" id="t-gfx">
         <div class="opt"><label>Visual style</label><div class="seg" data-set="style"><button data-v="classic">Classic (2000s)</button><button data-v="modern">Modern</button></div><small class="hint">Changing the style reloads the game</small></div>
@@ -161,6 +169,11 @@
       <div class="row"><button class="btn" data-go="p-main">Return to menu</button></div>
     </section>
   </div>
+  <aside class="menu-side" id="menu-side">
+      <div class="side-card" id="brief"></div>
+      <div class="side-card" id="news"><div class="card-label">What's new <span id="news-ver"></span></div><ul id="news-list"></ul></div>
+    </aside>
+
   <footer class="menu-foot">Click Deploy to lock the mouse · Esc pauses · An original game, not affiliated with any other franchise</footer>
 </div>
 
@@ -215,6 +228,7 @@
 <script src="js/player.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/char_thumbs.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/menu.js"></script>
 <script src="js/postfx.js"></script>
 <script src="js/main.js"></script>
