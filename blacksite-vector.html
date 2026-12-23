@@ -4910,7 +4910,7 @@ else
 'use strict';
 window.BV = window.BV || {};
 
-BV.VERSION = '6.22.1';
+BV.VERSION = '6.23.0';
 
 /* Colour management: Three.js r128 treats hex colours as linear. The game is
    authored in sRGB and renders with sRGB output + ACES tone mapping, so every
@@ -6926,7 +6926,7 @@ BV.Map = (function () {
         if (g0 > a) B(a, z - T, g0, z + T, 0, H, mat || 'officewall'); if (g1 > g0) B(g0, z - T, g1, z + T, 2.4, H, mat || 'officewall', { solid: false }); a = g1; } };
     const room = (x0, z0, x1, z1, mat) => mat === 'officetile' ? floor(x0, z0, x1, z1, mat) : B(x0, z0, x1, z1, -0.19, 0.012, mat, { solid: false, faces: ['py'] });   // carpets sit 1 cm above the tiles (no z-fighting)
     const furn = (k, x, z, r, w, d, h) => { office.push({ k, x, z, r: r || 0 }); if (w) { const c = Math.abs(Math.cos(r || 0)) > 0.5, hw = (c ? w : d) / 2, hd = (c ? d : w) / 2; B(x - hw, z - hd, x + hw, z + hd, 0, h, 'crate', { solid: true, faces: [] }); } };
-    const light = (x, z, i) => lamp(x, 3.35, z, 9, i || 1.0, 'white');
+    const light = (x, z, i) => { lamp(x, 3.5, z, 9, i || 1.0, 'white'); lamps[lamps.length - 1].panel = true; };   // v6.23: recessed LED panels (were industrial bell lamps)
     // ground: street / parking / alley asphalt, back yard concrete
     // ground in strips around the building (no surface under the office floor: they sat at the same height and z-fought)
     floor(-50, -36, -36.3, 34, 'concrete');            // back yard
@@ -6939,7 +6939,7 @@ BV.Map = (function () {
     const shellX = (x, gaps) => { wallX(x, -22, 22, gaps, 'concrete'); };
     const shellZ = (z, gaps) => { wallZ(z, -36, 24, gaps, 'concrete'); };
     shellZ(-22, [[2, 4.5]]); shellZ(22, [[-6, -2.5]]); shellX(-36, [[-1.5, 1.5]]); shellX(24, [[-3, 3]]);
-    B(-36.3, -22.3, 24.3, 22.3, H, H + 0.25, 'ceiling', { solid: true, faces: ['ny'] });
+    B(-36.3, -22.3, 24.3, 22.3, H, H + 0.25, 'ceiling', { solid: true, faces: ['ny'] }); indoor.push([-36, -22, 24, 22, H]);   // v6.23: the office was never registered as indoors (no real lamp lights, weapon lit as outdoors)
     B(-36.3, -22.3, 24.3, 22.3, H + 0.25, H + 0.6, 'roof', { solid: true, faces: ['py', 'px', 'nx', 'pz', 'nz'] });
     B(-36.5, -22.5, 24.5, 22.5, H + 0.6, H + 1.1, 'concrete', { solid: false, faces: ['px', 'nx', 'pz', 'nz'] });   // parapet
     // floors
@@ -7341,7 +7341,7 @@ BV.Map = (function () {
   }
 
   /* ---------------- geometry building ---------------- */
-  const TEX_SCALE = BV.TEX_SCALE = { officewall: 2.2, carpet: 2.5, ceiling: 1.2, officetile: 1.6, sand: 4, adobe: 2.6, brick2: 2.4, asphaltCracked: 3, plate: 1.2, paintLow: 1.5, roadLine: 1, siteLine: 1, manhole: 1, drain: 1, concrete: 4, concreteDark: 4, brick: 1.6, plaster: 3, metal: 3, roof: 4, crate: 1.4, crateMil: 1.6, container: 3,
+  const TEX_SCALE = BV.TEX_SCALE = { officewall: 2.2, carpet: 2.5, ceiling: 3.6, officetile: 1.6, sand: 4, adobe: 2.6, brick2: 2.4, asphaltCracked: 3, plate: 1.2, paintLow: 1.5, roadLine: 1, siteLine: 1, manhole: 1, drain: 1, concrete: 4, concreteDark: 4, brick: 1.6, plaster: 3, metal: 3, roof: 4, crate: 1.4, crateMil: 1.6, container: 3,
     asphalt: 2.6, tile: 3, dirt: 5, hazard: 1.2, window: 1, door: 1, car: 2, car2: 2, glass: 2, trim: 2, barrel: 1 };
 
   const ROUGH = { metal: 0.5, roof: 0.6, container: 0.55, hazard: 0.7, trim: 0.6, glass: 0.08, window: 0.15, door: 0.6, tile: 0.7, crateMil: 0.75 };
@@ -7526,17 +7526,26 @@ BV.Map = (function () {
     // lamp fixtures + glow sprites
     const glowMat = new THREE.SpriteMaterial({ map: BV.Textures.glow(), color: 0xffc070, transparent: true, opacity: 0.45, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
     const glowMatCool = glowMat.clone(); glowMatCool.color = new THREE.Color(0x9cc4ff);
-    const fixMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false });
+    BV.hdr(glowMat, 2.2); BV.hdr(glowMatCool, 2.2);   // v6.23: emissive sources are brighter than lit surfaces in the HDR pipeline
+    const fixMat = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false }), 5);
     const bracketMat = BV.mat({ color: 0x2a2c2a, roughness: 0.5, metalness: 0.6 });
     const fixGeo = new THREE.BoxGeometry(0.42, 0.05, 0.22);
-    const coolFix = new THREE.MeshBasicMaterial({ color: 0xcfe2ff, toneMapped: false });
+    const coolFix = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xcfe2ff, toneMapped: false }), 4);
     const lampGroup = new THREE.Group();
+    const H_PANEL = 3.595, panelGeo = new THREE.PlaneGeometry(1.2, 0.6).rotateX(Math.PI / 2);
+    const panelLed = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xf4f6ff, toneMapped: false }), 3.2), frameMat = BV.mat({ color: 0xc9ccd0, roughness: 0.4, metalness: 0.7 });
     const gp = [], gc = [];
     for (const L of lamps) {
       if (L.sky || L.fest) continue;
       if (L.exit) {   // green emergency light box on the tunnel wall
-        const f = new THREE.Mesh(L.ax === 'x' ? new THREE.BoxGeometry(0.5, 0.2, 0.16) : new THREE.BoxGeometry(0.16, 0.2, 0.5), new THREE.MeshBasicMaterial({ color: 0x5cff8a, toneMapped: false }));
+        const f = new THREE.Mesh(L.ax === 'x' ? new THREE.BoxGeometry(0.5, 0.2, 0.16) : new THREE.BoxGeometry(0.16, 0.2, 0.5), BV.hdr(new THREE.MeshBasicMaterial({ color: 0x5cff8a, toneMapped: false }), 2.6));
         f.position.set(L.x, L.y, L.z); lampGroup.add(f); gp.push(L.x, L.y, L.z); gc.push(0.3, 1, 0.5); continue;
+      }
+      if (L.panel) {   // recessed 1.2 x 0.6 m LED panel in the ceiling grid: emissive diffuser + thin aluminium frame
+        const f = new THREE.Mesh(panelGeo, panelLed); f.position.set(L.x, H_PANEL, L.z); lampGroup.add(f);
+        for (const [w, d, ox, oz] of [[1.24, 0.03, 0, 0.315], [1.24, 0.03, 0, -0.315], [0.03, 0.6, 0.615, 0], [0.03, 0.6, -0.615, 0]]) {
+          const fr = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), frameMat); fr.position.set(L.x + ox, H_PANEL - 0.005, L.z + oz); lampGroup.add(fr); }
+        continue;   // no glow sprite: the HDR panel blooms by itself
       }
       if (L.wall) {   // caged bulkhead on a short bracket
         const f = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.18), fixMat); f.position.set(L.x, L.y, L.z); lampGroup.add(f);
@@ -7553,7 +7562,7 @@ BV.Map = (function () {
     // all lamp glows in a single draw call
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
-    scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: BV.Textures.glow(), size: 1.5, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+    scene.add(new THREE.Points(gg, BV.hdr(new THREE.PointsMaterial({ map: BV.Textures.glow(), size: 1.5, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2)));
     // decals
     for (const d of decals) {
       const mat = BV.mat({ map: d.tex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.9 });
@@ -7600,11 +7609,11 @@ BV.Map = (function () {
     }
     if (beacons.length) {   // blinking red obstruction lights (one draw call)
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(beacons.flat(), 3));
-      const bm = new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff2a14, size: 1.1, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+      const bm = BV.hdr(new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff2a14, size: 1.1, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2.6);
       const pts = new THREE.Points(bg, bm); pts.frustumCulled = false;
       pts.onBeforeRender = () => { const t = performance.now() / 1000 % 1.6; bm.opacity = t < 0.25 ? 1 : t < 0.5 ? 1 - (t - 0.25) * 3.6 : 0.08; };
       scene.add(pts);
-      const lensM = new THREE.MeshBasicMaterial({ color: 0xff3018, toneMapped: false });
+      const lensM = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xff3018, toneMapped: false }), 4);
       for (const b of beacons) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), lensM); m.position.set(b[0], b[1], b[2]); scene.add(m); }
     }
   }
@@ -7657,7 +7666,7 @@ BV.Map = (function () {
           cyl(g, bulb, 0.045, 0.045, 0.1, x, y, z, 0, 0, 6); gp.push(x, y - 0.02, z); }
         for (const e of [p.a, p.b]) box(g, steel(), 0.08, 0.08, 0.3, e[0], e[1], e[2] + (e[2] < 0 ? 0.12 : -0.12));   // wall anchors
         const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
-        const glow = new THREE.Points(gg, new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xffb862, size: 0.7, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+        const glow = new THREE.Points(gg, BV.hdr(new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xffb862, size: 0.7, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2.4));
         g.add(glow);
         return g;
       },
@@ -7698,7 +7707,7 @@ BV.Map = (function () {
         box(g, mm('panel', { color: 0x1d1f1c, roughness: 0.5 }), 0.6, 0.45, 0.02, 0.8, 1.0, 0.81);
         cyl(g, steel(), 0.08, 0.08, 0.9, 1.1, 1.9, -0.4, 0, 0, 8);                        // exhaust
         cyl(g, steel(), 0.1, 0.08, 0.12, 1.1, 2.37, -0.4, 0, 0, 8);
-        const ledM = new THREE.MeshBasicMaterial({ color: 0x40ff60, toneMapped: false });
+        const ledM = BV.hdr(new THREE.MeshBasicMaterial({ color: 0x40ff60, toneMapped: false }), 3);
         box(g, ledM, 0.05, 0.05, 0.02, 0.62, 1.12, 0.825);
         g.position.set(p.x, 0, p.z); g.rotation.y = p.ry || 0; return g;
       },
@@ -7744,12 +7753,12 @@ BV.Map = (function () {
         const g = new THREE.Group(), m = steel();
         cyl(g, m, 0.06, 0.08, 4.4, 0, 2.2, 0, 0, 0, 8);
         box(g, mm('sigHead', { color: 0x101010, roughness: 0.6 }), 0.42, 1.0, 0.25, 0, 4.1, 0);
-        const red = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }), dim = mm('sigDim', { color: 0x1c2a1c, roughness: 0.3 });
+        const red = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }), 4), dim = mm('sigDim', { color: 0x1c2a1c, roughness: 0.3 });
         cyl(g, red, 0.1, 0.1, 0.04, 0, 4.35, 0.14, Math.PI / 2, 0, 12); cyl(g, dim, 0.1, 0.1, 0.04, 0, 3.95, 0.14, Math.PI / 2, 0, 12);
         box(g, mm('sigHood', { color: 0x0c0c0c, roughness: 0.6 }), 0.3, 0.03, 0.16, 0, 4.47, 0.2);
         box(g, m, 0.7, 0.04, 0.04, 0, 3.0, -0.1);                                       // ladder landing
         const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute([0, 4.35, 0.2], 3));
-        g.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff3020, size: 1.0, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+        g.add(new THREE.Points(gg, BV.hdr(new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff3020, size: 1.0, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2.4)));
         g.position.set(p.x, 0, p.z); g.rotation.y = p.ry; return g;
       },
       laundry(p) {   // washing line with hanging cloths (desert alleys)
@@ -7911,7 +7920,7 @@ BV.Map = (function () {
     sg.globalCompositeOperation = 'destination-out'; sg.fillStyle = hg; sg.fillRect(0, 0, 32, 128);
     const st = new THREE.CanvasTexture(shaftC);
     const shaftMat = new THREE.MeshBasicMaterial({ map: st, transparent: true, opacity: BV.classic ? 0.09 : 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
-    const panelMat = new THREE.MeshBasicMaterial({ color: 0x9aa6b2, toneMapped: false });
+    const panelMat = BV.hdr(new THREE.MeshBasicMaterial({ color: 0x9aa6b2, toneMapped: false }), 2.2);
     for (const [x, z] of skylights) {
       const pnl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), panelMat); pnl.rotation.x = Math.PI / 2; pnl.position.set(x, 5.98, z); scene.add(pnl);
       for (let k = 0; k < 3; k++) {
@@ -7979,7 +7988,7 @@ BV.Map = (function () {
     const tex = (BV.Real && BV.Real.skyTexture(data.env && data.env.sky)) || BV.Textures.make('sky', { size: 512, h: 256 });
     tex.wrapT = THREE.ClampToEdgeWrapping;
     const geo = new THREE.SphereGeometry(400, 24, 12);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false });
+    const mat = BV.HDR.invAces(new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));   // v6.23: same look in the HDR pipeline
     const sky = new THREE.Mesh(geo, mat); sky.renderOrder = -1;
     scene.add(sky); return sky;
   }
@@ -8113,7 +8122,7 @@ BV.Map = (function () {
     if (surfCache.size > 20000) surfCache.clear(); surfCache.set(key, v); return v;
   }
   data.sunVisible = (x, y, z) => !isIndoor(x, y, z) && sunVisible(x, y, z, 0, 1, 0) === 1;
-  return { build, data, surfaceAt, findPath, nearestNode, siteAt, siteList, nearestSite, zoneName, isIndoor, get boxes() { return boxes; } };
+  return { build, data, surfaceAt, findPath, nearestNode, siteAt, siteList, nearestSite, zoneName, isIndoor, indoorRegions: () => indoor, get boxes() { return boxes; } };
 })();
 
 </script>
@@ -9028,6 +9037,9 @@ BV.Models = (function () {
         merged.setAttribute(k, new THREE.BufferAttribute(arr, size));
       }
       merged.computeBoundingSphere();
+      // v6.23: the merge keeps no tangents; a material that expected them (glTF TANGENT) read (0,0,0) and its normal
+      // map produced NaN pixels (the far city, merged train parts). Without them it builds the frame in the shader.
+      if (mat.vertexTangents) { mat.vertexTangents = false; mat.needsUpdate = true; }
       out.add(new THREE.Mesh(merged, mat));
     }
     return out;
@@ -9232,7 +9244,7 @@ BV.Props = (function () {
     });
     instanced(scene, cabGeo, cabMat, cabList, 0);
     const ledGeo = new THREE.BufferGeometry(); ledGeo.setAttribute('position', new THREE.Float32BufferAttribute(ledP, 3)); ledGeo.setAttribute('color', new THREE.Float32BufferAttribute(ledC, 3));
-    leds = new THREE.Points(ledGeo, new THREE.PointsMaterial({ size: 0.09, vertexColors: true, map: BV.Textures.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    leds = new THREE.Points(ledGeo, BV.hdr(new THREE.PointsMaterial({ size: 0.09, vertexColors: true, map: BV.Textures.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2.5));
     add(scene, leds, 1);
     const conduitList = cablesFrom.map(p => ({ p: [p[0], p[1] + 1.6, p[2]], s: [1, 3.2, 1] }));
     instanced(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 6), S({ color: 0x5a5d58, roughness: 0.5, metalness: 0.6 }), conduitList, 1, false);
@@ -9368,6 +9380,26 @@ BV.Real = (function () {
     rifle: ['ak47', 1], rifleCarbine: ['m4a1', 1], dmr: ['m4a1', 1.05], sniper: ['sniper', 1] };
   const guns = {}, kit = {}, outpost = {}, packs = {}, chars = {}; const carTpl = {}, trainTpl = {}; let sg2 = null, mp5Tpl = null, mp5Len = 29381, spr = null, ak12 = null, gaussTpl = null, gaussBox = null, awm = null, shieldTpl = null, dks = null, colt = null, ar15 = null, flashN = null, smokeN = null, cutter = null, officeKit = null, officeChair = null, hostages = {}; let timebomb = null, ak74 = null, frag = null, makarov = null, soldier = null, city = null, warehouse = null, clips = {}, ready = false;
 
+  /* v6.23: merge a static model's parts by material — one draw call (and one shadow-pass call) per material instead
+     of one per part (the SD40 locomotive alone had 74 parts on one material). A material is merged only when every
+     part using it has normals and UVs and it needs nothing the merge drops (vertex colours, uv2 for AO/light maps);
+     otherwise its parts stay as they are, like skinned and multi-material parts. */
+  function flatKeep(root, drop) {
+    if (drop) { const rm = []; root.traverse(o => { if (o.isMesh && drop(o)) rm.push(o); }); rm.forEach(o => o.parent.remove(o)); }
+    root.updateMatrixWorld(true);
+    const inv = root.matrixWorld.clone().invert(), byMat = new Map(), keep = [], out = new THREE.Group();
+    const local = (o, c) => { new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld).decompose(c.position, c.quaternion, c.scale); return c; };
+    root.traverse(o => { if (!o.isMesh) return; if (o.isSkinnedMesh || Array.isArray(o.material)) { keep.push(o); return; }
+      if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(o); });
+    for (const [mat, list] of byMat) {
+      const ok = list.length > 1 && !mat.vertexColors && !mat.aoMap && !mat.lightMap && list.every(o => o.geometry.attributes.normal && o.geometry.attributes.uv);
+      if (!ok) { keep.push(...list); continue; }
+      const tmp = new THREE.Group(); for (const o of list) tmp.add(local(o, new THREE.Mesh(o.geometry, mat)));
+      for (const m of BV.Models.flatten(tmp).children.slice()) out.add(m);
+    }
+    for (const o of keep) out.add(local(o, o.clone()));
+    return out;
+  }
   function decode(b64) { const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf.buffer; }
   // models are stored meshopt-compressed with WebP textures (about 60 % smaller); after decoding, every
   // quantized attribute is turned back into plain floats so the CPU-side code (clipping, merging, pack
@@ -9537,7 +9569,9 @@ BV.Real = (function () {
       city: MID !== 'dustline' && MID !== 'meridian', warehouse: MID === 'sector17' || MID === 'harbor9', outpost: MID === 'dustline',
       kit: MID !== 'meridian' && MID !== 'railyard12', office: MID === 'meridian'
     };
-    if (BV.REAL.city && need.city) jobs.push(parse(BV.REAL.city).then(g => { styleMaterials(g.scene); city = BV.Models.flatten(g.scene); city.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } }); }));
+    if (BV.REAL.city && need.city) jobs.push(parse(BV.REAL.city).then(g => { styleMaterials(g.scene); city = BV.Models.flatten(g.scene); city.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false;
+      // v6.23: no normal maps on the far city (300 m away they add nothing; without tangents, faces with constant UVs gave NaN pixels)
+      [].concat(o.material).forEach(m => { if (m.normalMap) { m.normalMap = null; m.needsUpdate = true; } }); } }); }));
     // first-person packs: only the starting kit (pistols, knife) is loaded up front; every other weapon's
     // pack is fetched the first time the player equips it (ensurePack), ~9 MB less before the menu opens
     for (const id in PACKS) { const c = PACKS[id]; if (EAGER_PACKS.has(c.data)) { const pr = ensurePack(id); if (pr) jobs.push(pr); } }
@@ -9567,7 +9601,7 @@ BV.Real = (function () {
       styleMaterials(g.scene); g.scene.updateMatrixWorld(true); const parts = {};
       g.scene.traverse(o => { if (!o.isMesh) return; let n = o, k = null; while (n && !k) { const m = /^(tank|gondola|flat|diesel)\|/.exec(n.name || ''); if (m) k = m[1]; n = n.parent; } if (k) (parts[k] = parts[k] || []).push(o); });
       for (const k in parts) { if (k === 'diesel' && BV.REAL.loco) continue;   // the SD40 replaces the pack's diesel
-        const grp = new THREE.Group(); for (const o of parts[k]) { const c = o.clone(); o.matrixWorld.decompose(c.position, c.quaternion, c.scale); grp.add(c); } trainTpl[k] = grp; }
+        const grp = new THREE.Group(); for (const o of parts[k]) { const c = o.clone(); o.matrixWorld.decompose(c.position, c.quaternion, c.scale); grp.add(c); } trainTpl[k] = flatKeep(grp); }
     }));
     // RAILYARD-12 locomotive: EMD SD40 (Heataker, CC BY), simplified; weathered a little so it does not look factory-new at night
     if (MID === 'railyard12' && BV.REAL.loco) jobs.push(parse(BV.REAL.loco).then(g => {
@@ -9578,11 +9612,11 @@ BV.Real = (function () {
       g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (seen.has(m)) continue; seen.add(m);
         if (m.emissiveMap) { if (!m.map) m.map = m.emissiveMap; m.emissiveMap = null; } if (m.emissive) m.emissive.setRGB(0, 0, 0);
         if (m.color) m.color.setRGB(0.88, 0.88, 0.86); if ('roughness' in m) m.roughness = Math.max(m.roughness, 0.7); if ('metalness' in m) m.metalness = Math.min(m.metalness, 0.1); m.needsUpdate = true; } });
-      trainTpl.diesel = g.scene;
+      trainTpl.diesel = flatKeep(g.scene);
     }));
     // cars: only the map that parks them loads them
     for (const k of (MID === 'sector17' ? ['car_audi', 'car_vaz'] : MID === 'meridian' ? ['car_rusty1', 'car_rusty2'] : []))
-      if (BV.REAL[k]) jobs.push(parse(BV.REAL[k]).then(g => { styleMaterials(g.scene); carTpl[k] = g.scene; }));
+      if (BV.REAL[k]) jobs.push(parse(BV.REAL[k]).then(g => { styleMaterials(g.scene); carTpl[k] = flatKeep(g.scene, o => /plane/i.test((o.parent && o.parent.name || '') + o.name)); }));
     if (BV.REAL.shotgun2) jobs.push(parse(BV.REAL.shotgun2).then(g => { styleMaterials(g.scene); sg2 = g.scene; }));
     if (BV.REAL.spr) jobs.push(parse(BV.REAL.spr).then(g => { styleMaterials(g.scene); spr = g.scene; }));
     if (BV.REAL.ak12) jobs.push(parse(BV.REAL.ak12).then(g => { styleMaterials(g.scene); ak12 = g.scene; }));
@@ -10878,26 +10912,44 @@ BV.Effects = (function () {
     }
     const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
   }
-  let sparks, blood, debris, tracerGeo, tracerArr, tracerCol, tracerLife = [], tracerN = 48, tracerNext = 0;
+  let sparks, blood, debris, tracerGeo, tracerArr, tracerCol, tracerN = 48, tracerNext = 0;
+  /* v6.23 tracers: the old 1-pixel lines were almost invisible at 1080p+. Now each tracer is a camera-facing streak
+     (one quad, all in one draw call) that flies from the muzzle to the impact at 420 m/s with a hot head and a
+     fading tail; HDR-bright so it blooms a little. */
+  const TR = [], TR_SPEED = 420;
+  let ambient = 1;   // light level of the map for unlit smoke/dust sprites (night maps darker)
+  function tracerTex() {
+    const c = document.createElement('canvas'); c.width = 16; c.height = 64; const g = c.getContext('2d'), im = g.createImageData(16, 64);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 16; x++) {
+      const u = (x + 0.5) / 16 - 0.5, v = 1 - (y + 0.5) / 64;          // v: 0 tail → 1 head (canvas rows are flipped on upload)
+      const core = Math.exp(-u * u * 90), halo = Math.exp(-u * u * 14) * 0.35, along = Math.pow(v, 1.6);
+      const k = Math.min(1, (core + halo) * along * (v > 0.94 ? 1 + (v - 0.94) * 8 : 1)), i = (y * 16 + x) * 4;
+      im.data[i] = 255; im.data[i + 1] = 255; im.data[i + 2] = 255; im.data[i + 3] = k * 255;
+    }
+    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); return t;
+  }
   const smokes = [], flashes = [], decals = [], shells = [], fireballs = [];
   let decalNext = 0, smokeNext = 0, flashNext = 0, shellNext = 0;
-  const shake = { t: 0, amp: 0 };
+  const shake = { t: 0, amp: 0 }, blast = { core: null, ring: null, t: 0 };
   let screenFlash = 0;
 
   function init(sc, vms) {
     scene = sc; vmScene = vms;
-    sparks = PointPool(420, 0.1, THREE.AdditiveBlending); scene.add(sparks.obj);
+    sparks = PointPool(420, 0.1, THREE.AdditiveBlending); scene.add(sparks.obj); BV.hdr(sparks.obj.material, 2.6);   // hot sparks bloom
     splinters = PointPool(160, 0.06, THREE.NormalBlending, 1); scene.add(splinters.obj);
     blood = PointPool(200, 0.09, THREE.NormalBlending, 0.95); scene.add(blood.obj);
     debris = PointPool(160, 0.07, THREE.NormalBlending, 1); scene.add(debris.obj);
     // tracers: one LineSegments buffer
     tracerGeo = new THREE.BufferGeometry();
-    tracerArr = new Float32Array(tracerN * 6); tracerCol = new Float32Array(tracerN * 6);
+    tracerArr = new Float32Array(tracerN * 12); tracerCol = new Float32Array(tracerN * 12);
+    const tUv = new Float32Array(tracerN * 8), tIdx = [];
+    for (let i = 0; i < tracerN; i++) { tUv.set([0, 0, 1, 0, 0, 1, 1, 1], i * 8); const o = i * 4; tIdx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+      TR.push({ life: 0, a: new V(), d: new V(), len: 0, t: 0, fade: 0, w: 0.02, k: 1 }); }
     tracerGeo.setAttribute('position', new THREE.BufferAttribute(tracerArr, 3));
     tracerGeo.setAttribute('color', new THREE.BufferAttribute(tracerCol, 3));
-    const tl = new THREE.LineSegments(tracerGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    tl.frustumCulled = false; scene.add(tl);
-    for (let i = 0; i < tracerN; i++) tracerLife.push(0);
+    tracerGeo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2)); tracerGeo.setIndex(tIdx);
+    const tl = new THREE.Mesh(tracerGeo, BV.hdr(new THREE.MeshBasicMaterial({ map: tracerTex(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }), 3));
+    tl.frustumCulled = false; tl.renderOrder = 2; scene.add(tl);
     // smoke sprites
     const smokeTex = BV.Textures.smoke();
     for (let i = 0; i < 110; i++) {
@@ -10907,7 +10959,7 @@ BV.Effects = (function () {
     // muzzle flash sprites (third person)
     const fl = BV.Textures.flash();
     for (let i = 0; i < 16; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fl, color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const s = new THREE.Sprite(BV.hdr(new THREE.SpriteMaterial({ map: fl, color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 3));
       s.visible = false; scene.add(s); flashes.push({ s, life: 0 });
     }
     // fireballs
@@ -10916,6 +10968,16 @@ BV.Effects = (function () {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: gl, color: 0xffa040, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       s.visible = false; scene.add(s); fireballs.push({ s, life: 0, max: 1, size: 1 });
     }
+    // v6.23 explosion: a white-hot core that pops for a tenth of a second (HDR, drives the bloom) and a dust ring
+    // that runs along the ground (the visible blast wave)
+    blast.core = new THREE.Sprite(new THREE.SpriteMaterial({ map: gl, color: 0xfff0d0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    blast.core.visible = false; scene.add(blast.core);
+    const rc = document.createElement('canvas'); rc.width = rc.height = 128; const rg = rc.getContext('2d');
+    const rgr = rg.createRadialGradient(64, 64, 0, 64, 64, 64); rgr.addColorStop(0, 'rgba(255,255,255,0)'); rgr.addColorStop(0.55, 'rgba(255,255,255,0.05)');
+    rgr.addColorStop(0.8, 'rgba(255,255,255,0.75)'); rgr.addColorStop(0.9, 'rgba(255,255,255,0.35)'); rgr.addColorStop(1, 'rgba(255,255,255,0)');
+    rg.fillStyle = rgr; rg.fillRect(0, 0, 128, 128);
+    blast.ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(rc), color: 0x8a8070, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    blast.ring.rotation.x = -Math.PI / 2; blast.ring.visible = false; scene.add(blast.ring);
     // bullet decals
     const holeMat = BV.mat({ map: BV.Textures.bulletHole(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.9 });
     decalMats.wall = holeMat;
@@ -10944,12 +11006,35 @@ BV.Effects = (function () {
   const low = () => !BV.settings.effects;
 
   function tracer(a, b, bright) {
-    const i = tracerNext; tracerNext = (tracerNext + 1) % tracerN;
-    // shorten the tracer: draw a streak segment, not the full line
-    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    const s0 = Math.min(len * 0.25, 1.5), s1 = Math.min(len, s0 + 6 + Math.random() * 6);
-    tracerArr.set([a.x + dx / len * s0, a.y + dy / len * s0, a.z + dz / len * s0, a.x + dx / len * s1, a.y + dy / len * s1, a.z + dz / len * s1], i * 6);
-    tracerLife[i] = bright ? 0.07 : 0.05;
+    const T = TR[tracerNext]; tracerNext = (tracerNext + 1) % tracerN;
+    T.d.subVectors(b, a); T.len = T.d.length() || 1; T.d.multiplyScalar(1 / T.len);
+    T.a.copy(a).addScaledVector(T.d, Math.min(T.len * 0.25, 0.9));   // start just past the muzzle
+    T.len -= Math.min(T.len * 0.25, 0.9);
+    T.t = 0; T.fade = 0.05; T.life = 1; T.w = bright ? 0.03 : 0.022; T.k = bright ? 1 : 0.8; T.seg = 2.6 + Math.random() * 1.6;
+  }
+  const _tc = new V(), _ts = new V(), _th = new V(), _tt = new V();
+  function updateTracers(dt, camera) {
+    let any = false;
+    for (let i = 0; i < tracerN; i++) {
+      const T = TR[i]; if (T.life <= 0) continue; any = true;
+      T.t += dt; let head = T.t * TR_SPEED, k = T.k;
+      if (head >= T.len) { head = T.len; T.fade -= dt; k *= Math.max(0, T.fade / 0.05); if (T.fade <= 0) T.life = 0; }
+      const tail = Math.max(0, head - T.seg);
+      _th.copy(T.a).addScaledVector(T.d, head); _tt.copy(T.a).addScaledVector(T.d, tail);
+      _tc.addVectors(_th, _tt).multiplyScalar(0.5);
+      if (camera) _ts.subVectors(camera.position, _tc).cross(T.d); else _ts.set(0, 1, 0);
+      const sl = _ts.length(); if (sl > 1e-5) _ts.multiplyScalar(T.w / sl);
+      const o = i * 12;
+      tracerArr[o] = _tt.x - _ts.x; tracerArr[o + 1] = _tt.y - _ts.y; tracerArr[o + 2] = _tt.z - _ts.z;
+      tracerArr[o + 3] = _tt.x + _ts.x; tracerArr[o + 4] = _tt.y + _ts.y; tracerArr[o + 5] = _tt.z + _ts.z;
+      tracerArr[o + 6] = _th.x - _ts.x; tracerArr[o + 7] = _th.y - _ts.y; tracerArr[o + 8] = _th.z - _ts.z;
+      tracerArr[o + 9] = _th.x + _ts.x; tracerArr[o + 10] = _th.y + _ts.y; tracerArr[o + 11] = _th.z + _ts.z;
+      if (T.life <= 0) k = 0;
+      for (let j = 0; j < 4; j++) { tracerCol[o + j * 3] = k; tracerCol[o + j * 3 + 1] = 0.78 * k; tracerCol[o + j * 3 + 2] = 0.42 * k; }
+      if (T.life <= 0) tracerArr.fill(0, o, o + 12);
+    }
+    if (any || tracerGeo.userData.dirty) { tracerGeo.attributes.position.needsUpdate = true; tracerGeo.attributes.color.needsUpdate = true; }
+    tracerGeo.userData.dirty = any;
   }
   /* material-aware bullet impacts: concrete, metal, wood, dirt, glass */
   function impact(p, n, kind) {
@@ -11025,7 +11110,7 @@ BV.Effects = (function () {
   function puff(x, y, z, size, life, op, color) {
     const s = smokes[smokeNext]; smokeNext = (smokeNext + 1) % smokes.length;
     s.s.position.set(x, y, z); s.s.scale.set(size, size, 1); s.s.visible = true;
-    s.s.material.color.setHex(color || 0x9a9890);
+    s.s.material.color.setHex(color || 0x9a9890).multiplyScalar(ambient);   // unlit sprite: darker on night maps
     s.life = s.max = life; s.grow = size * 2.2; s.op = op; s.vy = 0.5;
     s.s.material.rotation = Math.random() * 6;
   }
@@ -11039,8 +11124,11 @@ BV.Effects = (function () {
       const f = fireballs[i];
       f.s.position.set(p.x + (Math.random() - 0.5) * 2, p.y + 0.5 + Math.random() * 2, p.z + (Math.random() - 0.5) * 2);
       f.size = 3 + Math.random() * 5; f.life = f.max = 0.35 + Math.random() * 0.5; f.s.visible = true;
-      f.s.material.color.setHex(i % 2 ? 0xffb050 : 0xff7a30);
+      f.s.material.color.setHex(i % 2 ? 0xffb050 : 0xff7a30).multiplyScalar(BV.HDR && BV.HDR.on ? 1.9 : 1);
     }
+    blast.t = 0.45; blast.core.position.set(p.x, p.y + 0.9, p.z); blast.core.visible = true;
+    blast.core.material.color.setHex(0xfff0d0).multiplyScalar(BV.HDR && BV.HDR.on ? 4 : 1.2);
+    blast.ring.position.set(p.x, Math.max(0.04, p.y + 0.04), p.z); blast.ring.visible = true; blast.ring.material.color.setHex(0x8a8070).multiplyScalar(ambient);
     const cnt = low() ? 40 : 120;
     for (let i = 0; i < cnt; i++) {
       const a = Math.random() * 6.28, e = Math.random() * 1.4, sp = 5 + Math.random() * 14;
@@ -11048,6 +11136,8 @@ BV.Effects = (function () {
     }
     for (let i = 0; i < 40; i++) debris.emit(p.x, p.y + 0.3, p.z, (Math.random() - 0.5) * 12, Math.random() * 10, (Math.random() - 0.5) * 12, 1.4, 0.2, 0.19, 0.17, 12);
     for (let i = 0; i < 14; i++) puff(p.x + (Math.random() - 0.5) * 5, p.y + Math.random() * 3, p.z + (Math.random() - 0.5) * 5, 2.5 + Math.random() * 2, 2.5 + Math.random() * 2, 0.55, 0x4d4a45);
+    // a darker column that keeps rising after the blast
+    for (let i = 0; i < 6; i++) { puff(p.x + (Math.random() - 0.5) * 1.5, p.y + 1 + i * 0.6, p.z + (Math.random() - 0.5) * 1.5, 1.8 + i * 0.3, 4 + Math.random() * 2, 0.5, 0x37342f); smokes[(smokeNext + smokes.length - 1) % smokes.length].vy = 0.9 + i * 0.15; }
     const sc = decals.scorch[decals.scorchNext]; decals.scorchNext = (decals.scorchNext + 1) % decals.scorch.length;
     sc.position.set(p.x, 0.03, p.z); sc.rotation.set(-Math.PI / 2, 0, Math.random() * 6); sc.visible = true;
   }
@@ -11065,16 +11155,7 @@ BV.Effects = (function () {
 
   function update(dt, camera) {
     sparks.update(dt); blood.update(dt); debris.update(dt); splinters.update(dt); updateShells(dt);
-    let dirty = false;
-    for (let i = 0; i < tracerN; i++) {
-      if (tracerLife[i] > 0) {
-        tracerLife[i] -= dt; const k = Math.max(0, tracerLife[i] / 0.07);
-        for (let j = 0; j < 2; j++) { tracerCol[i * 6 + j * 3] = 1 * k; tracerCol[i * 6 + j * 3 + 1] = 0.85 * k; tracerCol[i * 6 + j * 3 + 2] = 0.5 * k; }
-        if (tracerLife[i] <= 0) for (let j = 0; j < 6; j++) tracerArr[i * 6 + j] = 0;
-        dirty = true;
-      }
-    }
-    if (dirty) { tracerGeo.attributes.position.needsUpdate = true; tracerGeo.attributes.color.needsUpdate = true; }
+    updateTracers(dt, camera);
     for (const s of smokes) if (s.life > 0) {
       s.life -= dt; const k = s.life / s.max;
       s.s.position.y += s.vy * dt; const sz = s.s.scale.x + s.grow * dt * 0.5; s.s.scale.set(sz, sz, 1);
@@ -11083,13 +11164,19 @@ BV.Effects = (function () {
     for (const f of flashes) if (f.life > 0) { f.life -= dt; if (f.life <= 0) f.s.visible = false; }
     for (const f of fireballs) if (f.life > 0) {
       f.life -= dt; const k = f.life / f.max; const s = f.size * (1.4 - k * 0.6);
-      f.s.scale.set(s, s, 1); f.s.material.opacity = k; if (f.life <= 0) f.s.visible = false;
+      f.s.scale.set(s, s, 1); f.s.material.opacity = k * k; if (f.life <= 0) f.s.visible = false;   // v6.23: faster fade (HDR fire)
     }
     for (const s of shells) if (s.life > 0) {
       s.life -= dt; s.v.y -= 6 * dt;
       s.m.position.addScaledVector(s.v, dt * 0.5);
       s.m.rotation.x += s.spin.x * dt; s.m.rotation.y += s.spin.y * dt;
       if (s.life <= 0) s.m.visible = false;
+    }
+    if (blast.t > 0) {
+      blast.t -= dt; const t = 1 - Math.max(0, blast.t) / 0.45;
+      const ck = Math.max(0, 1 - t / 0.25); blast.core.material.opacity = ck * ck; blast.core.scale.setScalar(5 + t * 14); blast.core.visible = ck > 0;
+      const rs = 1 + Math.sqrt(t) * 13; blast.ring.scale.set(rs, rs, 1); blast.ring.material.opacity = 0.6 * (1 - t);
+      if (blast.t <= 0) { blast.core.visible = false; blast.ring.visible = false; }
     }
     if (shake.t > 0) shake.t -= dt; else shake.amp = 0;
     if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.5);
@@ -11099,12 +11186,13 @@ BV.Effects = (function () {
     sparks.clear(); blood.clear(); debris.clear(); splinters.clear(); worldShells.forEach(s => { s.life = 0; s.m.visible = false; });
     smokes.forEach(s => { s.life = 0; s.s.visible = false; });
     flashes.forEach(f => { f.life = 0; f.s.visible = false; });
-    fireballs.forEach(f => { f.life = 0; f.s.visible = false; });
+    fireballs.forEach(f => { f.life = 0; f.s.visible = false; }); blast.t = 0; blast.core.visible = blast.ring.visible = false;
     decals.forEach(d => { d.visible = false; }); decals.scorch.forEach(d => { d.visible = false; });
-    tracerLife.fill(0); tracerArr.fill(0); tracerGeo.attributes.position.needsUpdate = true;
+    TR.forEach(T => { T.life = 0; }); tracerArr.fill(0); tracerGeo.attributes.position.needsUpdate = true;
   }
 
-  return { init, tracer, impact, ejectShell, bloodHit, puff, muzzle, explosion, shell, addShake, flashScreen, update, shakeOffset, clear, get screenFlash() { return screenFlash; } };
+  function setAmbient(v) { ambient = v; }
+  return { init, setAmbient, tracer, impact, ejectShell, bloodHit, puff, muzzle, explosion, shell, addShake, flashScreen, update, shakeOffset, clear, get screenFlash() { return screenFlash; } };
 })();
 
 </script>
@@ -12488,7 +12576,7 @@ BV.Game = class {
     }
   }
   explode(pos, radius, damage, owner, def, needLos) {
-    BV.Effects.explosion(pos); BV.Audio.explosion(pos); this.engine.flashLight(new THREE.Vector3(pos.x, pos.y + 1.5, pos.z), 12);
+    BV.Effects.explosion(pos); BV.Audio.explosion(pos); (this.engine.blastLight || this.engine.flashLight)(new THREE.Vector3(pos.x, pos.y + 1.5, pos.z), 14);
     const p = this.player, d = p ? p.pos.distanceTo(pos) : 99;
     BV.Effects.addShake(BV.U.clamp(0.35 - d / 80, 0.02, 0.35), 0.6);
     if (d < radius * 2.2) BV.Effects.flashScreen(0.35);
@@ -13019,10 +13107,12 @@ BV.Viewmodel = class {
     // flash: star sprite + 3 crossed side planes (gives volume from any angle) + light
     const flashTex = BV.Textures.flash();
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffe0b0, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    BV.hdr(this.flash.material, 3.2);   // v6.23: the flash is a real light source in the HDR pipeline (bloom)
     this.flash.visible = false; this.flash.renderOrder = 10;
     this.cone = new THREE.Group();
     const coneTex = this.coneTexture();
     const coneMat = new THREE.MeshBasicMaterial({ map: coneTex, color: 0xffd2a0, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+    BV.hdr(coneMat, 2.6);
     for (let i = 0; i < 3; i++) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.26), coneMat); pl.rotation.set(Math.PI / 2, 0, i * Math.PI / 3); pl.position.z = -0.13; pl.renderOrder = 10; this.cone.add(pl); }
     this.cone.visible = false;
     this.flashLight = new THREE.PointLight(0xffb060, 0, 3); this.root.add(this.flashLight);
@@ -14397,7 +14487,7 @@ BV.LANG = (BV.settings && (BV.settings.lang === 'es' || BV.settings.lang === 'en
     'Three death animations: thrown by blasts, face down when shot in the back': 'Tres animaciones de muerte: despedidos por explosiones, boca abajo si les disparan por la espalda',
     'Bodies fall along the shot; guns drop from the hands': 'Los cuerpos caen en la dirección del disparo; las armas se caen de las manos',
     'Bots reload for real and drop their pistols': 'Los bots recargan de verdad y sueltan sus pistolas', 'Empty magazines fall to the floor': 'Los cargadores vacíos caen al suelo',
-    'New grenade throw with the realistic arms': 'Nuevo lanzamiento de granadas con los brazos realistas', 'New menu, in English and Spanish': 'Menú nuevo, en inglés y en español'
+    'New grenade throw with the realistic arms': 'Nuevo lanzamiento de granadas con los brazos realistas', 'New menu, in English and Spanish': 'Menú nuevo, en inglés y en español', 'HDR lighting: real bloom, explosions that light up, visible tracers, deeper interiors': 'Iluminación HDR: bloom real, explosiones que iluminan, trazadoras visibles e interiores con más profundidad'
   });
   function tr(s) {
     if (BV.LANG !== 'es' || !s) return s;
@@ -14463,11 +14553,11 @@ BV.Menu = (function () {
     railyard12: { mode: 'Bomb defusal · 10 v 10', time: 'Night', sites: 'A · B · C', size: 'Large', grad: 'linear-gradient(160deg,#3b4a63 0%,#1d2533 55%,#0b0e14 100%)' }
   };
   const NEWS = [
+    ['6.23', 'HDR lighting: real bloom, explosions that light up, visible tracers, deeper interiors'],
     ['6.22', 'New menu, in English and Spanish'],
     ['6.21', 'Three death animations: thrown by blasts, face down when shot in the back'],
     ['6.20', 'Bodies fall along the shot; guns drop from the hands'],
     ['6.19', 'Bots reload for real and drop their pistols'],
-    ['6.18', 'Empty magazines fall to the floor'],
   ];
   const DIFF = { VERY_EASY: 'Very easy', EASY: 'Easy', NORMAL: 'Normal', HARD: 'Hard' };
   const mapName = (id) => { const m = BV.MAPS.find(x => x.id === id); return m ? m.name : id; };
@@ -14649,6 +14739,46 @@ BV.Menu = (function () {
    view-model is drawn on top, so the gun and arms never receive AO.
    ===================================================================== */
 'use strict';
+/* v6.23 HDR pipeline. Three r128 applies the tone curve inside every material, so the post chain used to
+   receive an already compressed 0..1 image: the bloom could not tell a lamp or a muzzle flash from a sunlit
+   wall. With post-processing on, materials now render linear HDR (renderer.toneMapping = None) and the
+   composite applies the same ACES curve and exposure after AO and bloom. Emissive sources registered with
+   BV.hdr(material, k) are k times brighter in HDR mode, so only they reach the bloom threshold.
+   Materials that bypass tone mapping on purpose (the sky) undo the curve in HDR mode (BV.HDR.invAces). */
+BV.HDR = { on: false, mats: [], uni: { hdrOn: { value: 0 }, exposure: { value: 1.15 } } };
+BV.HDR.ACES = `vec3 bvRRT(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+  vec3 bvACES(vec3 c, float e){
+    const mat3 I = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+    const mat3 O = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+    c *= e / 0.6; c = I * c; c = bvRRT(c); c = O * c; return clamp(c, 0.0, 1.0); }
+  vec3 bvInvACES(vec3 y, float e){   // exact inverse of the fitted curve (display-referred input below ~0.99)
+    const mat3 Ii = mat3(vec3(1.76474, -0.14703, -0.03634), vec3(-0.67578, 1.16025, -0.16244), vec3(-0.08896, -0.01322, 1.19878));
+    const mat3 Oi = mat3(vec3(0.64304, 0.05927, 0.00596), vec3(0.31119, 0.93144, 0.06393), vec3(0.04578, 0.00929, 0.93011));
+    vec3 v = clamp(Oi * clamp(y, 0.0, 0.985), 0.0, 0.985);
+    vec3 A = 1.0 - 0.983729 * v, B = 0.0245786 - 0.4329510 * v, C = -0.000090537 - 0.238081 * v;
+    vec3 x = (-B + sqrt(max(B * B - 4.0 * A * C, 0.0))) / (2.0 * A);
+    return max(Ii * x, 0.0) * 0.6 / e; }`;
+BV.hdr = function (mat, k) {   // register an emissive material: colour x k while the HDR pipeline is on
+  if (!mat || !mat.color || mat.userData.hdrBase) return mat;
+  mat.userData.hdrK = k; mat.userData.hdrBase = mat.color.clone(); BV.HDR.mats.push(mat);
+  if (BV.HDR.on) mat.color.multiplyScalar(k);
+  return mat;
+};
+BV.HDR.apply = function (on) {
+  this.on = on; this.uni.hdrOn.value = on ? 1 : 0;
+  for (const m of this.mats) m.color.copy(m.userData.hdrBase).multiplyScalar(on ? m.userData.hdrK : 1);
+};
+BV.HDR.k = (mat) => (BV.HDR.on && mat && mat.userData.hdrK) || 1;
+/* sky / display-referred materials: undo the composite's tone curve so they look exactly as authored */
+BV.HDR.invAces = function (mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.hdrOn = BV.HDR.uni.hdrOn; sh.uniforms.hdrExposure = BV.HDR.uni.exposure;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float hdrOn, hdrExposure;\n' + BV.HDR.ACES)
+      .replace('#include <tonemapping_fragment>', 'if (hdrOn > 0.5) gl_FragColor.rgb = bvInvACES(gl_FragColor.rgb, hdrExposure);\n#include <tonemapping_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'bv-inv-aces';
+  return mat;
+};
 BV.PostFX = class {
   constructor(renderer) {
     this.r = renderer; this.enabled = true;
@@ -14665,7 +14795,7 @@ BV.PostFX = class {
     } else { this.ao = false; this.rays = false; }
     const small = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     // 0,1: bloom 1/4 · 2,3: bloom 1/8 · 4,5: AO 1/2 · 6,7: shafts 1/4
-    this.rt = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.WebGLRenderTarget(1, 1, small));
+    this.rt = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => new THREE.WebGLRenderTarget(1, 1, small));   // 8: sky mask 1/4 (HDR bloom)
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
     this.scene = new THREE.Scene(); this.scene.add(this.quad);
@@ -14727,11 +14857,12 @@ BV.PostFX = class {
       }`);
 
     /* ---------- sun shafts: bright sky mask → radial blur toward the sun ---------- */
-    this.mRayMask = mk({ tDepth: { value: null }, tScene: { value: null }, sunUv: { value: new THREE.Vector2(0.5, 0.5) }, aspect: { value: 1 } },
-      `uniform sampler2D tDepth, tScene; uniform vec2 sunUv; uniform float aspect; varying vec2 vUv;
+    this.mRayMask = mk({ tDepth: { value: null }, tScene: { value: null }, sunUv: { value: new THREE.Vector2(0.5, 0.5) }, aspect: { value: 1 }, hdrOn: BV.HDR.uni.hdrOn, exposure: BV.HDR.uni.exposure },
+      `uniform sampler2D tDepth, tScene; uniform vec2 sunUv; uniform float aspect, hdrOn, exposure; varying vec2 vUv;
+      ${BV.HDR.ACES}
       void main(){
         float sky = step(0.99999, texture2D(tDepth, vUv).x);
-        vec3 c = texture2D(tScene, vUv).rgb;
+        vec3 c = texture2D(tScene, vUv).rgb; if (hdrOn > 0.5) c = bvACES(c, exposure);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         vec2 d = (vUv - sunUv) * vec2(aspect, 1.0);
         float g = exp(-dot(d, d) * 9.0);
@@ -14748,11 +14879,22 @@ BV.PostFX = class {
       }`);
 
     /* ---------- bloom ---------- */
-    this.mBright = mk({ tDiffuse: { value: null }, threshold: { value: 0.72 }, knee: { value: 0.35 } },
-      `uniform sampler2D tDiffuse; uniform float threshold, knee; varying vec2 vUv;
-        void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = max(max(c.r,c.g),c.b);
-          float s = clamp((l - threshold + knee) / (2.0*knee), 0.0, 1.0); s = s*s*knee*2.0;
-          float w = max(s, l - threshold) / max(l, 1e-4); gl_FragColor = vec4(c * w, 1.0); }`);
+    // bright pass. HDR: lit surfaces stay under the threshold and only light sources (lamps, flashes, fire, sparks)
+    // bloom. The sky is display-referred (it is inverse-tone-mapped to keep its look), so sky pixels — found with a
+    // mask made from the world depth before the view-model is drawn — keep the old display-space threshold.
+    this.mBright = mk({ tDiffuse: { value: null }, tSky: { value: null }, threshold: { value: 0.72 }, knee: { value: 0.35 }, hdrOn: BV.HDR.uni.hdrOn, exposure: BV.HDR.uni.exposure, hdrThreshold: { value: 1.9 }, hdrKnee: { value: 0.9 } },
+      `uniform sampler2D tDiffuse, tSky; uniform float threshold, knee, hdrOn, exposure, hdrThreshold, hdrKnee; varying vec2 vUv;
+        ${BV.HDR.ACES}
+        vec3 bright(vec3 c, float th, float kn){ float l = max(max(c.r,c.g),c.b);
+          float s = clamp((l - th + kn) / (2.0*kn), 0.0, 1.0); s = s*s*kn*2.0;
+          return c * (max(s, l - th) / max(l, 1e-4)); }
+        void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb;
+          if (hdrOn < 0.5) { gl_FragColor = vec4(bright(c, threshold, knee), 1.0); return; }
+          vec3 bh = bright(min(c * exposure, vec3(24.0)), hdrThreshold, hdrKnee) / exposure;   // scene units: the composite exposes it with the rest
+          vec3 bd = bright(bvACES(c, exposure), threshold, knee);
+          gl_FragColor = vec4(mix(bh, bd, texture2D(tSky, vUv).r), 1.0); }`);
+    this.mSky = mk({ tDepth: { value: null } }, `uniform sampler2D tDepth; varying vec2 vUv;
+      void main(){ gl_FragColor = vec4(step(0.99999, texture2D(tDepth, vUv).x), 0.0, 0.0, 1.0); }`);
     this.mBlur = mk({ tDiffuse: { value: null }, dir: { value: new THREE.Vector2() } },
       `uniform sampler2D tDiffuse; uniform vec2 dir; varying vec2 vUv;
         void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb * 0.227027;
@@ -14765,10 +14907,12 @@ BV.PostFX = class {
       tScene: { value: null }, tBloomA: { value: null }, tBloomB: { value: null }, tAO: { value: null }, tRays: { value: null }, tDepth: { value: null },
       time: { value: 0 }, bloom: { value: 0.55 }, res: { value: new THREE.Vector2(1, 1) }, hurt: { value: 0 }, grain: { value: 0.028 },
       aoOn: { value: 0 }, aoStrength: { value: 0.85 }, vmMask: { value: 0 }, rays: { value: 0 }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) },
-      sunUv: { value: new THREE.Vector2(0.5, 0.5) }, glare: { value: 0 }, sharpen: { value: 0.35 }, aspect: { value: 1 }
+      sunUv: { value: new THREE.Vector2(0.5, 0.5) }, glare: { value: 0 }, sharpen: { value: 0.35 }, aspect: { value: 1 },
+      hdrOn: BV.HDR.uni.hdrOn, exposure: BV.HDR.uni.exposure
     }, `uniform sampler2D tScene, tBloomA, tBloomB, tAO, tRays, tDepth;
-        uniform float time, bloom, hurt, grain, aoOn, aoStrength, vmMask, rays, glare, sharpen, aspect;
+        uniform float time, bloom, hurt, grain, aoOn, aoStrength, vmMask, rays, glare, sharpen, aspect, hdrOn, exposure;
         uniform vec3 rayColor; uniform vec2 res, sunUv; varying vec2 vUv;
+        ${BV.HDR.ACES}
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }
         void main(){
@@ -14781,6 +14925,7 @@ BV.PostFX = class {
           vec3 n4 = texture2D(tScene, vUv + vec2(px.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(px.x, 0.0)).rgb
                   + texture2D(tScene, vUv + vec2(0.0, px.y)).rgb + texture2D(tScene, vUv - vec2(0.0, px.y)).rgb;
           vec3 mn = min(c, n4 * 0.25), mx = max(c, n4 * 0.25);
+          if (hdrOn > 0.5) { mn = mn / (1.0 + mn); mx = mx / (1.0 + mx); }   // HDR: the sharpening amount is judged on a compressed copy
           float amp = clamp(min(min(mn.g, 1.0 - mx.g), 1.0) / max(mx.g, 1e-3), 0.0, 1.0);
           c = max(c + (c - n4 * 0.25) * sharpen * sqrt(amp) * 1.6, 0.0);
           // ambient occlusion (world only: the view-model is masked out by its own depth)
@@ -14792,6 +14937,7 @@ BV.PostFX = class {
           }
           vec3 b = texture2D(tBloomA, vUv).rgb * 0.6 + texture2D(tBloomB, vUv).rgb * 0.8;
           c += b * bloom;
+          if (hdrOn > 0.5) c = bvACES(c, exposure);   // tone curve after AO and bloom (same curve and exposure as the materials used)
           // volumetric sun shafts + soft glare around the sun
           if (rays > 0.0) {
             vec3 sh = texture2D(tRays, vUv).rgb;
@@ -14826,7 +14972,7 @@ BV.PostFX = class {
     this.rt[0].setSize(W >> 2, H >> 2); this.rt[1].setSize(W >> 2, H >> 2);
     this.rt[2].setSize(W >> 3, H >> 3); this.rt[3].setSize(W >> 3, H >> 3);
     this.rt[4].setSize(W >> 1, H >> 1); this.rt[5].setSize(W >> 1, H >> 1);
-    this.rt[6].setSize(W >> 2, H >> 2); this.rt[7].setSize(W >> 2, H >> 2);
+    this.rt[6].setSize(W >> 2, H >> 2); this.rt[7].setSize(W >> 2, H >> 2); this.rt[8].setSize(W >> 2, H >> 2);
     this.mComp.uniforms.res.value.set(W, H);
     this.mComp.uniforms.aspect.value = this.mRayMask.uniforms.aspect.value = W / H;
   }
@@ -14836,6 +14982,7 @@ BV.PostFX = class {
   afterWorld(camera, sunDir) {
     if (!this.hasDepth) return;
     const depth = this.rtScene.depthTexture;
+    if (BV.HDR.on) { this.mSky.uniforms.tDepth.value = depth; this.pass(this.mSky, this.rt[8]); }
     if (this.ao) {
       const U = this.mAO.uniforms, P = camera.projectionMatrix.elements;
       U.tDepth.value = depth; U.projInv.value.copy(camera.projectionMatrixInverse);
@@ -14869,7 +15016,7 @@ BV.PostFX = class {
   }
   end(dt, hurt, vmDrawn) {
     const U = this.mBlur.uniforms;
-    this.mBright.uniforms.tDiffuse.value = this.rtScene.texture; this.pass(this.mBright, this.rt[0]);
+    this.mBright.uniforms.tDiffuse.value = this.rtScene.texture; this.mBright.uniforms.tSky.value = this.rt[8].texture; this.pass(this.mBright, this.rt[0]);
     const blur = (a, b, w, h, k) => {
       U.tDiffuse.value = a.texture; U.dir.value.set(k / w, 0); this.pass(this.mBlur, b);
       U.tDiffuse.value = b.texture; U.dir.value.set(0, k / h); this.pass(this.mBlur, a);
@@ -14949,7 +15096,7 @@ BV.PostFX = class {
   renderer.outputEncoding = THREE.sRGBEncoding;
   // classic: plain sRGB output, no filmic tone curve (era-correct direct colour)
   renderer.toneMapping = BV.classic ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.15; BV.HDR.uni.exposure.value = 1.15;
   if (BV.classic) document.body.classList.add('classic');
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -15027,7 +15174,11 @@ BV.PostFX = class {
   /* ---------- post-processing, muzzle light, dust ---------- */
   const post = E.post = new BV.PostFX(renderer);
   const muzzleLight = new THREE.PointLight(0xffb060, 0, 10, 2); scene.add(muzzleLight);
-  E.flashLight = (pos, k) => { muzzleLight.position.copy(pos); muzzleLight.intensity = Math.max(muzzleLight.intensity, 4 * (k || 1)); };
+  E.flashLight = (pos, k) => { if (blastT > 0) return; muzzleLight.position.copy(pos); muzzleLight.intensity = Math.max(muzzleLight.intensity, 4 * (k || 1)); };
+  /* v6.23: explosions light the surroundings for half a second (warm, wide, flickering) with the same light —
+     no extra light in the scene, so no extra per-pixel cost and no shader recompiles */
+  let blastT = 0, blastK = 0; const BLAST_T = 0.6;
+  E.blastLight = (pos, k) => { muzzleLight.position.copy(pos); muzzleLight.distance = 24; muzzleLight.color.setHex(0xffa050); blastT = BLAST_T; blastK = k; };
   const dustN = 420, dustPos = new Float32Array(dustN * 3), dustSeed = new Float32Array(dustN);
   for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 24; dustPos[i * 3 + 1] = Math.random() * 6; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 24; dustSeed[i] = Math.random() * 100; }
   const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
@@ -15048,7 +15199,11 @@ BV.PostFX = class {
       dustPos[i * 3] = x; dustPos[i * 3 + 1] = y; dustPos[i * 3 + 2] = z;
     }
     dustGeo.attributes.position.needsUpdate = true;
-    muzzleLight.intensity *= Math.exp(-dt * 30);
+    if (blastT > 0) {
+      blastT -= dt; const t = 1 - Math.max(0, blastT) / BLAST_T;
+      muzzleLight.intensity = blastK * (t < 0.06 ? 1 : Math.exp(-(t - 0.06) * 5.5)) * (0.82 + Math.random() * 0.36);
+      if (blastT <= 0) { muzzleLight.intensity = 0; muzzleLight.distance = 10; muzzleLight.color.setHex(0xffb060); }
+    } else muzzleLight.intensity *= Math.exp(-dt * 30);
   }
 
   /* ---------- world ---------- */
@@ -15060,7 +15215,7 @@ BV.PostFX = class {
     if (env.hemiSky !== undefined) { hemi.color.setHex(env.hemiSky); hemi.groundColor.setHex(env.hemiGround); hemi.intensity = env.hemi * (BV.classic ? 0.85 : 1); }
     if (env.sun !== undefined) { sun.color.setHex(env.sun); sun.intensity = env.sunI * (BV.classic ? 0.6 : 1); }
     if (env.fog !== undefined) scene.fog.color.setHex(env.fog);
-    if (env.exposure) renderer.toneMappingExposure = env.exposure;
+    if (env.exposure) { renderer.toneMappingExposure = env.exposure; BV.HDR.uni.exposure.value = env.exposure; }
     if (BV.Map.data.water) {   // dark harbour water beyond the quay, with soft moving highlights
       const wm = new THREE.MeshStandardMaterial({ color: 0x0a1722, roughness: 0.18, metalness: 0.55 });
       wm.onBeforeCompile = (sh) => { sh.uniforms.uT = { value: 0 }; wm.userData.sh = sh;
@@ -15074,6 +15229,7 @@ BV.PostFX = class {
   // per-map strength of the sun shafts and of the sun glow in the haze (dusk/day strong, night subtle)
   E.sunVisual = BV.Map.data.env && BV.Map.data.env.sunI !== undefined && BV.Map.data.env.sunI < 2 ? 0.12 : (BV.MAP_ID === 'meridian' ? 0.3 : 0.62);
   atmosphereFog(sunDir, sun.color, E.sunVisual * 0.2);
+  E.smokeAmbient = E.sunVisual < 0.2 ? 0.6 : BV.MAP_ID === 'meridian' ? 0.85 : 1;   // v6.23: unlit smoke sprites follow the map's light level
   // sun (or moon) disc + halo on the sky, aligned with the real light so shafts and glare have a source
   if (!BV.classic) {
     const night = E.sunVisual < 0.2;
@@ -15088,6 +15244,30 @@ BV.PostFX = class {
     sunDisc.onBeforeRender = () => { sunDisc.position.copy(camera.position).addScaledVector(sunDir, 360); };
     if (BV.MAP_ID !== 'meridian') scene.add(sunDisc);
   }
+  /* v6.23 indoor ambient: under a roof the sky/ground fill and the sky reflections are dimmed (they used to light
+     interiors exactly like the open street, which made rooms flat). Done in the shared lighting chunk by world
+     position against the map's roofed regions, before any material is compiled: no extra lights, passes or draw
+     calls. The real lamp lights near the player are not affected. */
+  if (!BV.classic && BV.Map.indoorRegions) (function indoorAmbient() {
+    const R = BV.Map.indoorRegions().slice(0, 16); if (!R.length) return;
+    const K = (E.sunVisual < 0.2 ? 0.5 : 0.55).toFixed(3), f = (v) => (+v).toFixed(2);
+    let body = '';
+    for (const r of R) body += `  { vec2 a = p.xz - vec2(${f(r[0])}, ${f(r[1])}), b = vec2(${f(r[2])}, ${f(r[3])}) - p.xz; float d = min(min(min(a.x, a.y), min(b.x, b.y)), ${f(r[4])} - p.y); k = min(k, mix(1.0, ${K}, clamp(d / 0.12, 0.0, 1.0))); }\n`;
+    const C = THREE.ShaderChunk;
+    C.lights_pars_begin += `\nfloat bvIndoorK(vec3 p) {\n  float k = 1.0;\n${body}  return k;\n}\n`;
+    C.lights_fragment_end = `#if defined( RE_IndirectDiffuse ) || defined( RE_IndirectSpecular )
+  vec3 bvV = - vViewPosition;
+  float bvK = bvIndoorK( cameraPosition + vec3( dot( viewMatrix[ 0 ].xyz, bvV ), dot( viewMatrix[ 1 ].xyz, bvV ), dot( viewMatrix[ 2 ].xyz, bvV ) ) );
+#endif
+#if defined( RE_IndirectDiffuse )
+  irradiance *= bvK; iblIrradiance *= bvK;
+#endif
+#if defined( RE_IndirectSpecular )
+  radiance *= bvK;
+#endif
+` + C.lights_fragment_end;
+    E.indoorAmbient = +K;
+  })();
   BV.timings.mapTotal = performance.now() - t0; const tEnv = performance.now();
   // image-based lighting: capture the level once into a prefiltered env map (modern style only)
   if (!BV.classic) try {
@@ -15102,7 +15282,7 @@ BV.PostFX = class {
     scene.remove(cubeCam); pmrem.dispose(); renderer.shadowMap.enabled = shWas;
   } catch (err) { console.warn('env map unavailable', err); }
   BV.timings.env = performance.now() - tEnv;
-  BV.Effects.init(scene, vmScene);
+  BV.Effects.init(scene, vmScene); BV.Effects.setAmbient(E.smokeAmbient);
   const game = E.game = new BV.Game(E);
   E.viewmodel = new BV.Viewmodel(vmScene, vmCamera);
   BV.HUD.init(game, E);
@@ -15111,17 +15291,47 @@ BV.PostFX = class {
   E.buildMs = Math.round(performance.now() - t0);
 
   /* ---------- settings ---------- */
-  /* real point lights at interior lamps (count depends on quality) */
-  const lampLights = [];
+  /* real lights at interior lamps (count depends on quality).
+     v6.23: the lights follow the player — every 0.25 s the N slots go to the N interior lamps nearest the camera
+     (before, the first N lamps of the map were lit for the whole match and every other room had no real light).
+     A slot that changes lamp fades out, moves and fades in (no popping); the light count never changes, so no
+     shader recompiles. Office ceiling panels (MERIDIAN) use downward spot lights: pools of light on the floor and
+     desks instead of hot circles on the ceiling. */
+  const lampLights = [], lampCands = [];
+  let lampT = 0;
   function setLampLights(n) {
-    while (lampLights.length > n) scene.remove(lampLights.pop());
-    const cands = BV.Map.data.lamps.filter(L => BV.Map.isIndoor(L.x, L.y - 0.5, L.z) || L.sky).sort((a, b) => (b.sky ? 1 : 0) - (a.sky ? 1 : 0) || b.i - a.i);
-    for (let i = lampLights.length; i < Math.min(n, cands.length); i++) {
-      const L = cands[i];
-      const pl = new THREE.PointLight(L.sky ? 0xc4d6ea : 0xffbe78, L.sky ? 1.5 : 1.25, L.r * 1.35, 2);
-      pl.position.set(L.x, L.y - 0.3, L.z); scene.add(pl); lampLights.push(pl);
+    while (lampLights.length > n) { const s = lampLights.pop(); scene.remove(s.l); if (s.l.target) scene.remove(s.l.target); }
+    lampCands.length = 0;
+    for (const L of BV.Map.data.lamps) if (BV.Map.isIndoor(L.x, L.y - 0.5, L.z) || L.sky) lampCands.push(L);
+    for (let i = lampLights.length; i < Math.min(n, lampCands.length); i++) {
+      let l;
+      if (BV.Map.data.office) { l = new THREE.SpotLight(0xf2f0ea, 0, 11, 0.95, 0.9, 2); scene.add(l.target); }
+      else l = new THREE.PointLight(0xffbe78, 0, 10, 2);
+      scene.add(l); lampLights.push({ l, L: null, want: null, k: 0 });
     }
+    lampT = 0; updateLampLights(1);
     scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+  }
+  function placeLamp(s) {
+    const L = s.L, l = s.l; if (!L) return;
+    if (l.isSpotLight) { l.position.set(L.x, L.y - 0.02, L.z); l.target.position.set(L.x, 0, L.z); l.target.updateMatrixWorld(); l.distance = L.r * 1.25; l.userData.base = 2.6 * (L.i || 1); }
+    else { l.position.set(L.x, L.y - 0.3, L.z); l.color.setHex(L.sky ? 0xc4d6ea : 0xffbe78); l.distance = L.r * 1.35; l.userData.base = L.sky ? 1.5 : 1.25; }
+  }
+  function updateLampLights(dt) {
+    if (!lampLights.length) return;
+    if ((lampT -= dt) <= 0) {
+      lampT = 0.25; const c = camera.position;
+      // nearest lamps (skylights count a little closer: they light whole halls)
+      const d2 = (L) => { const dx = L.x - c.x, dy = (L.y - c.y) * 0.5, dz = L.z - c.z; return (dx * dx + dy * dy + dz * dz) * (L.sky ? 0.5 : 1); };
+      const best = lampCands.slice().sort((a, b) => d2(a) - d2(b)).slice(0, lampLights.length);
+      const free = lampLights.filter(s => !best.includes(s.want));
+      for (const L of best) if (!lampLights.some(s => s.want === L)) { const s = free.shift(); if (s) s.want = L; }
+    }
+    for (const s of lampLights) {
+      if (s.want !== s.L) { s.k -= dt * 6; if (s.k <= 0) { s.k = 0; s.L = s.want; placeLamp(s); } }
+      else if (s.k < 1) s.k = Math.min(1, s.k + dt * 4);
+      s.l.intensity = (s.l.userData.base || 0) * s.k;
+    }
   }
   E.QUALITY = {
     low:    { pr: 0.6,  shadow: 0,    far: 110, props: 0, lights: 0,  post: false, bloom: 0,    ao: false, rays: false, sharpen: 0 },
@@ -15150,6 +15360,13 @@ BV.PostFX = class {
     post.sharpen = Q.sharpen || 0; post.rayStrength = E.sunVisual;
     post.mComp.uniforms.rayColor.value.copy(sun.color);
     post.enabled = !BV.classic && Q.post && s.postfx !== false;
+    // v6.23: with the post chain the materials render linear HDR and the composite applies ACES
+    const hdr = post.enabled && post.hasDepth, tm = BV.classic ? THREE.NoToneMapping : hdr ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    if (renderer.toneMapping !== tm) {
+      renderer.toneMapping = tm;
+      [scene, vmScene].forEach(sc => sc.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }));
+    }
+    BV.HDR.apply(hdr);
     document.getElementById('vignette').style.display = post.enabled || BV.classic ? 'none' : '';
     const shadowSize = BV.classic ? 0 : Q.shadow;
     const wantShadows = shadowSize > 0;
@@ -15420,6 +15637,7 @@ BV.PostFX = class {
     requestAnimationFrame(frame);
     let dt = (now - last) / 1000; last = now;
     if (dt > 0.1) dt = 0.1; if (dt <= 0) dt = 0.001;
+    if (E.timeScale != null) dt = Math.max(1e-4, dt * E.timeScale);   // debug slow motion (BV_DEBUG.engine.timeScale), used to inspect effects
     try { step(dt); } catch (err) { E.frameErrors++; if (E.frameErrors < 5) console.error(err); }
     E.fpsN++; E.fpsT += dt;
     if (E.fpsT >= 0.5) { E.fpsShown = Math.round(E.fpsN / E.fpsT); E.fpsN = 0; E.fpsT = 0; BV.HUD.fps(BV.settings.showFps, E.fpsShown + ' FPS'); }
@@ -15450,7 +15668,7 @@ BV.PostFX = class {
     const playing = E.state === 'play' || E.state === 'buy';
     if (E.state === 'menu') {
       menuCamera(dt);
-      BV.Effects.update(dt);
+      BV.Effects.update(dt, camera);
     } else if (playing || E.state === 'over') {
       // fixed sub-steps keep physics stable on slow frames
       // fixed sub-steps only below 30 FPS, and only the simulation is sub-stepped: animation,
@@ -15464,7 +15682,7 @@ BV.PostFX = class {
         if (i === 0 && n > 1) BV.Input.endFrame(); // edges/mouse deltas are consumed once
       }
       game.lightStep = false;
-      BV.Effects.update(dt);
+      BV.Effects.update(dt, camera);
       playCamera(dt);
       const p = game.player;
       E.viewmodel.update(dt, {
@@ -15480,7 +15698,7 @@ BV.PostFX = class {
       // world frozen; keep rendering the current frame
     }
     BV.Input.endFrame();
-    updateDust(dt);
+    updateDust(dt); updateLampLights(dt);
     BV.Props.update(performance.now() / 1000);
     if (renderer.shadowMap.enabled) {
       // shadow map: every frame on High/Ultra, every 2nd frame on Low/Medium
@@ -15521,6 +15739,7 @@ BV.PostFX = class {
       E.kitProps = BV.Real.dressMap(scene);
       if (BV.Real.placeOffice) E.officeProps = BV.Real.placeOffice(scene);
     } catch (err) { console.warn('scenery dressing failed', err); }
+    try { E.hiddenCasters = cullHiddenCasters(); } catch (err) { console.warn('caster pass skipped', err); }
     // shader warm-up: compile operator, weapon and arm programs now instead of on first sight
     try {
       const tmp = new THREE.Group(); scene.add(tmp);
@@ -15534,6 +15753,24 @@ BV.PostFX = class {
     if (auto) { E.startMatch(auto); return; }
     BV.Menu.showMenu('p-main');
   });
+
+  /* v6.23 shadow pass: a static object whose bounding-box corners all have the sun blocked (under a roof, deep in
+     a building) can only cast its shadow where the sun never reaches, so it leaves the sun's shadow pass. In MERIDIAN
+     that is ~810 of ~870 casters (the office furniture), i.e. most of the frame's draw calls. Runs once, after
+     the deferred scenery is placed; characters, weapons and anything added later are not touched. */
+  function cullHiddenCasters() {
+    const sd = sunDir, bb = new THREE.Box3(), V = new THREE.Vector3(); let n = 0;
+    scene.traverse(o => {
+      if (!o.isMesh || !o.castShadow || o.isSkinnedMesh) return;
+      bb.setFromObject(o); if (bb.isEmpty()) return;
+      for (let i = 0; i < 8; i++) {
+        V.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).addScaledVector(sd, 0.05);
+        if (!BV.Physics.raycast(V, sd, 80)) return;   // some sun reaches it: keep its shadow
+      }
+      o.castShadow = false; n++;
+    });
+    return n;
+  }
 
   /* debug/test handle */
   window.BV_DEBUG = { engine: E, game };

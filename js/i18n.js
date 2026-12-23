@@ -116,7 +116,7 @@ BV.LANG = (BV.settings && (BV.settings.lang === 'es' || BV.settings.lang === 'en
     'Three death animations: thrown by blasts, face down when shot in the back': 'Tres animaciones de muerte: despedidos por explosiones, boca abajo si les disparan por la espalda',
     'Bodies fall along the shot; guns drop from the hands': 'Los cuerpos caen en la dirección del disparo; las armas se caen de las manos',
     'Bots reload for real and drop their pistols': 'Los bots recargan de verdad y sueltan sus pistolas', 'Empty magazines fall to the floor': 'Los cargadores vacíos caen al suelo',
-    'New grenade throw with the realistic arms': 'Nuevo lanzamiento de granadas con los brazos realistas', 'New menu, in English and Spanish': 'Menú nuevo, en inglés y en español'
+    'New grenade throw with the realistic arms': 'Nuevo lanzamiento de granadas con los brazos realistas', 'New menu, in English and Spanish': 'Menú nuevo, en inglés y en español', 'HDR lighting: real bloom, explosions that light up, visible tracers, deeper interiors': 'Iluminación HDR: bloom real, explosiones que iluminan, trazadoras visibles e interiores con más profundidad'
   });
   function tr(s) {
     if (BV.LANG !== 'es' || !s) return s;
