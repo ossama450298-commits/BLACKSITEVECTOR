@@ -818,7 +818,7 @@ BV.Game = class {
     }
   }
   explode(pos, radius, damage, owner, def, needLos) {
-    BV.Effects.explosion(pos); BV.Audio.explosion(pos); this.engine.flashLight(new THREE.Vector3(pos.x, pos.y + 1.5, pos.z), 12);
+    BV.Effects.explosion(pos); BV.Audio.explosion(pos); (this.engine.blastLight || this.engine.flashLight)(new THREE.Vector3(pos.x, pos.y + 1.5, pos.z), 14);
     const p = this.player, d = p ? p.pos.distanceTo(pos) : 99;
     BV.Effects.addShake(BV.U.clamp(0.35 - d / 80, 0.02, 0.35), 0.6);
     if (d < radius * 2.2) BV.Effects.flashScreen(0.35);

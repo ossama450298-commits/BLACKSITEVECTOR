@@ -131,7 +131,11 @@
   /* ---------- post-processing, muzzle light, dust ---------- */
   const post = E.post = new BV.PostFX(renderer);
   const muzzleLight = new THREE.PointLight(0xffb060, 0, 10, 2); scene.add(muzzleLight);
-  E.flashLight = (pos, k) => { muzzleLight.position.copy(pos); muzzleLight.intensity = Math.max(muzzleLight.intensity, 4 * (k || 1)); };
+  E.flashLight = (pos, k) => { if (blastT > 0) return; muzzleLight.position.copy(pos); muzzleLight.intensity = Math.max(muzzleLight.intensity, 4 * (k || 1)); };
+  /* v6.23: explosions light the surroundings for half a second (warm, wide, flickering) with the same light —
+     no extra light in the scene, so no extra per-pixel cost and no shader recompiles */
+  let blastT = 0, blastK = 0; const BLAST_T = 0.6;
+  E.blastLight = (pos, k) => { muzzleLight.position.copy(pos); muzzleLight.distance = 24; muzzleLight.color.setHex(0xffa050); blastT = BLAST_T; blastK = k; };
   const dustN = 420, dustPos = new Float32Array(dustN * 3), dustSeed = new Float32Array(dustN);
   for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 24; dustPos[i * 3 + 1] = Math.random() * 6; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 24; dustSeed[i] = Math.random() * 100; }
   const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
@@ -152,7 +156,11 @@
       dustPos[i * 3] = x; dustPos[i * 3 + 1] = y; dustPos[i * 3 + 2] = z;
     }
     dustGeo.attributes.position.needsUpdate = true;
-    muzzleLight.intensity *= Math.exp(-dt * 30);
+    if (blastT > 0) {
+      blastT -= dt; const t = 1 - Math.max(0, blastT) / BLAST_T;
+      muzzleLight.intensity = blastK * (t < 0.06 ? 1 : Math.exp(-(t - 0.06) * 5.5)) * (0.82 + Math.random() * 0.36);
+      if (blastT <= 0) { muzzleLight.intensity = 0; muzzleLight.distance = 10; muzzleLight.color.setHex(0xffb060); }
+    } else muzzleLight.intensity *= Math.exp(-dt * 30);
   }
 
   /* ---------- world ---------- */
@@ -178,6 +186,7 @@
   // per-map strength of the sun shafts and of the sun glow in the haze (dusk/day strong, night subtle)
   E.sunVisual = BV.Map.data.env && BV.Map.data.env.sunI !== undefined && BV.Map.data.env.sunI < 2 ? 0.12 : (BV.MAP_ID === 'meridian' ? 0.3 : 0.62);
   atmosphereFog(sunDir, sun.color, E.sunVisual * 0.2);
+  E.smokeAmbient = E.sunVisual < 0.2 ? 0.6 : BV.MAP_ID === 'meridian' ? 0.85 : 1;   // v6.23: unlit smoke sprites follow the map's light level
   // sun (or moon) disc + halo on the sky, aligned with the real light so shafts and glare have a source
   if (!BV.classic) {
     const night = E.sunVisual < 0.2;
@@ -206,7 +215,7 @@
     scene.remove(cubeCam); pmrem.dispose(); renderer.shadowMap.enabled = shWas;
   } catch (err) { console.warn('env map unavailable', err); }
   BV.timings.env = performance.now() - tEnv;
-  BV.Effects.init(scene, vmScene);
+  BV.Effects.init(scene, vmScene); BV.Effects.setAmbient(E.smokeAmbient);
   const game = E.game = new BV.Game(E);
   E.viewmodel = new BV.Viewmodel(vmScene, vmCamera);
   BV.HUD.init(game, E);
@@ -531,6 +540,7 @@
     requestAnimationFrame(frame);
     let dt = (now - last) / 1000; last = now;
     if (dt > 0.1) dt = 0.1; if (dt <= 0) dt = 0.001;
+    if (E.timeScale != null) dt = Math.max(1e-4, dt * E.timeScale);   // debug slow motion (BV_DEBUG.engine.timeScale), used to inspect effects
     try { step(dt); } catch (err) { E.frameErrors++; if (E.frameErrors < 5) console.error(err); }
     E.fpsN++; E.fpsT += dt;
     if (E.fpsT >= 0.5) { E.fpsShown = Math.round(E.fpsN / E.fpsT); E.fpsN = 0; E.fpsT = 0; BV.HUD.fps(BV.settings.showFps, E.fpsShown + ' FPS'); }
@@ -561,7 +571,7 @@
     const playing = E.state === 'play' || E.state === 'buy';
     if (E.state === 'menu') {
       menuCamera(dt);
-      BV.Effects.update(dt);
+      BV.Effects.update(dt, camera);
     } else if (playing || E.state === 'over') {
       // fixed sub-steps keep physics stable on slow frames
       // fixed sub-steps only below 30 FPS, and only the simulation is sub-stepped: animation,
@@ -575,7 +585,7 @@
         if (i === 0 && n > 1) BV.Input.endFrame(); // edges/mouse deltas are consumed once
       }
       game.lightStep = false;
-      BV.Effects.update(dt);
+      BV.Effects.update(dt, camera);
       playCamera(dt);
       const p = game.player;
       E.viewmodel.update(dt, {
