@@ -23,6 +23,26 @@ BV.Real = (function () {
     rifle: ['ak47', 1], rifleCarbine: ['m4a1', 1], dmr: ['m4a1', 1.05], sniper: ['sniper', 1] };
   const guns = {}, kit = {}, outpost = {}, packs = {}, chars = {}; const carTpl = {}, trainTpl = {}; let sg2 = null, mp5Tpl = null, mp5Len = 29381, spr = null, ak12 = null, gaussTpl = null, gaussBox = null, awm = null, shieldTpl = null, dks = null, colt = null, ar15 = null, flashN = null, smokeN = null, cutter = null, officeKit = null, officeChair = null, hostages = {}; let timebomb = null, ak74 = null, frag = null, makarov = null, soldier = null, city = null, warehouse = null, clips = {}, ready = false;
 
+  /* v6.23: merge a static model's parts by material — one draw call (and one shadow-pass call) per material instead
+     of one per part (the SD40 locomotive alone had 74 parts on one material). A material is merged only when every
+     part using it has normals and UVs and it needs nothing the merge drops (vertex colours, uv2 for AO/light maps);
+     otherwise its parts stay as they are, like skinned and multi-material parts. */
+  function flatKeep(root, drop) {
+    if (drop) { const rm = []; root.traverse(o => { if (o.isMesh && drop(o)) rm.push(o); }); rm.forEach(o => o.parent.remove(o)); }
+    root.updateMatrixWorld(true);
+    const inv = root.matrixWorld.clone().invert(), byMat = new Map(), keep = [], out = new THREE.Group();
+    const local = (o, c) => { new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld).decompose(c.position, c.quaternion, c.scale); return c; };
+    root.traverse(o => { if (!o.isMesh) return; if (o.isSkinnedMesh || Array.isArray(o.material)) { keep.push(o); return; }
+      if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(o); });
+    for (const [mat, list] of byMat) {
+      const ok = list.length > 1 && !mat.vertexColors && !mat.aoMap && !mat.lightMap && list.every(o => o.geometry.attributes.normal && o.geometry.attributes.uv);
+      if (!ok) { keep.push(...list); continue; }
+      const tmp = new THREE.Group(); for (const o of list) tmp.add(local(o, new THREE.Mesh(o.geometry, mat)));
+      for (const m of BV.Models.flatten(tmp).children.slice()) out.add(m);
+    }
+    for (const o of keep) out.add(local(o, o.clone()));
+    return out;
+  }
   function decode(b64) { const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf.buffer; }
   // models are stored meshopt-compressed with WebP textures (about 60 % smaller); after decoding, every
   // quantized attribute is turned back into plain floats so the CPU-side code (clipping, merging, pack
@@ -224,7 +244,7 @@ BV.Real = (function () {
       styleMaterials(g.scene); g.scene.updateMatrixWorld(true); const parts = {};
       g.scene.traverse(o => { if (!o.isMesh) return; let n = o, k = null; while (n && !k) { const m = /^(tank|gondola|flat|diesel)\|/.exec(n.name || ''); if (m) k = m[1]; n = n.parent; } if (k) (parts[k] = parts[k] || []).push(o); });
       for (const k in parts) { if (k === 'diesel' && BV.REAL.loco) continue;   // the SD40 replaces the pack's diesel
-        const grp = new THREE.Group(); for (const o of parts[k]) { const c = o.clone(); o.matrixWorld.decompose(c.position, c.quaternion, c.scale); grp.add(c); } trainTpl[k] = grp; }
+        const grp = new THREE.Group(); for (const o of parts[k]) { const c = o.clone(); o.matrixWorld.decompose(c.position, c.quaternion, c.scale); grp.add(c); } trainTpl[k] = flatKeep(grp); }
     }));
     // RAILYARD-12 locomotive: EMD SD40 (Heataker, CC BY), simplified; weathered a little so it does not look factory-new at night
     if (MID === 'railyard12' && BV.REAL.loco) jobs.push(parse(BV.REAL.loco).then(g => {
@@ -235,11 +255,11 @@ BV.Real = (function () {
       g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { if (seen.has(m)) continue; seen.add(m);
         if (m.emissiveMap) { if (!m.map) m.map = m.emissiveMap; m.emissiveMap = null; } if (m.emissive) m.emissive.setRGB(0, 0, 0);
         if (m.color) m.color.setRGB(0.88, 0.88, 0.86); if ('roughness' in m) m.roughness = Math.max(m.roughness, 0.7); if ('metalness' in m) m.metalness = Math.min(m.metalness, 0.1); m.needsUpdate = true; } });
-      trainTpl.diesel = g.scene;
+      trainTpl.diesel = flatKeep(g.scene);
     }));
     // cars: only the map that parks them loads them
     for (const k of (MID === 'sector17' ? ['car_audi', 'car_vaz'] : MID === 'meridian' ? ['car_rusty1', 'car_rusty2'] : []))
-      if (BV.REAL[k]) jobs.push(parse(BV.REAL[k]).then(g => { styleMaterials(g.scene); carTpl[k] = g.scene; }));
+      if (BV.REAL[k]) jobs.push(parse(BV.REAL[k]).then(g => { styleMaterials(g.scene); carTpl[k] = flatKeep(g.scene, o => /plane/i.test((o.parent && o.parent.name || '') + o.name)); }));
     if (BV.REAL.shotgun2) jobs.push(parse(BV.REAL.shotgun2).then(g => { styleMaterials(g.scene); sg2 = g.scene; }));
     if (BV.REAL.spr) jobs.push(parse(BV.REAL.spr).then(g => { styleMaterials(g.scene); spr = g.scene; }));
     if (BV.REAL.ak12) jobs.push(parse(BV.REAL.ak12).then(g => { styleMaterials(g.scene); ak12 = g.scene; }));

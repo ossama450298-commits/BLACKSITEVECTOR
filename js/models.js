@@ -907,6 +907,9 @@ BV.Models = (function () {
         merged.setAttribute(k, new THREE.BufferAttribute(arr, size));
       }
       merged.computeBoundingSphere();
+      // v6.23: the merge keeps no tangents; a material that expected them (glTF TANGENT) read (0,0,0) and its normal
+      // map produced NaN pixels (the far city, merged train parts). Without them it builds the frame in the shader.
+      if (mat.vertexTangents) { mat.vertexTangents = false; mat.needsUpdate = true; }
       out.add(new THREE.Mesh(merged, mat));
     }
     return out;

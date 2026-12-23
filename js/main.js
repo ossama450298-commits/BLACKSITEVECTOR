@@ -696,6 +696,7 @@
       E.kitProps = BV.Real.dressMap(scene);
       if (BV.Real.placeOffice) E.officeProps = BV.Real.placeOffice(scene);
     } catch (err) { console.warn('scenery dressing failed', err); }
+    try { E.hiddenCasters = cullHiddenCasters(); } catch (err) { console.warn('caster pass skipped', err); }
     // shader warm-up: compile operator, weapon and arm programs now instead of on first sight
     try {
       const tmp = new THREE.Group(); scene.add(tmp);
@@ -709,6 +710,24 @@
     if (auto) { E.startMatch(auto); return; }
     BV.Menu.showMenu('p-main');
   });
+
+  /* v6.23 shadow pass: a static object whose bounding-box corners all have the sun blocked (under a roof, deep in
+     a building) can only cast its shadow where the sun never reaches, so it leaves the sun's shadow pass. In MERIDIAN
+     that is ~810 of ~870 casters (the office furniture), i.e. most of the frame's draw calls. Runs once, after
+     the deferred scenery is placed; characters, weapons and anything added later are not touched. */
+  function cullHiddenCasters() {
+    const sd = sunDir, bb = new THREE.Box3(), V = new THREE.Vector3(); let n = 0;
+    scene.traverse(o => {
+      if (!o.isMesh || !o.castShadow || o.isSkinnedMesh) return;
+      bb.setFromObject(o); if (bb.isEmpty()) return;
+      for (let i = 0; i < 8; i++) {
+        V.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).addScaledVector(sd, 0.05);
+        if (!BV.Physics.raycast(V, sd, 80)) return;   // some sun reaches it: keep its shadow
+      }
+      o.castShadow = false; n++;
+    });
+    return n;
+  }
 
   /* debug/test handle */
   window.BV_DEBUG = { engine: E, game };
