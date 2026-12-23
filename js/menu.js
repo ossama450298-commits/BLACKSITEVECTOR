@@ -19,11 +19,11 @@ BV.Menu = (function () {
     railyard12: { mode: 'Bomb defusal · 10 v 10', time: 'Night', sites: 'A · B · C', size: 'Large', grad: 'linear-gradient(160deg,#3b4a63 0%,#1d2533 55%,#0b0e14 100%)' }
   };
   const NEWS = [
+    ['6.24', 'A colour grade of its own for every map'],
     ['6.23', 'HDR lighting: real bloom, explosions that light up, visible tracers, deeper interiors'],
     ['6.22', 'New menu, in English and Spanish'],
     ['6.21', 'Three death animations: thrown by blasts, face down when shot in the back'],
     ['6.20', 'Bodies fall along the shot; guns drop from the hands'],
-    ['6.19', 'Bots reload for real and drop their pistols'],
   ];
   const DIFF = { VERY_EASY: 'Very easy', EASY: 'Easy', NORMAL: 'Normal', HARD: 'Hard' };
   const mapName = (id) => { const m = BV.MAPS.find(x => x.id === id); return m ? m.name : id; };

@@ -180,10 +180,15 @@ BV.PostFX = class {
       time: { value: 0 }, bloom: { value: 0.55 }, res: { value: new THREE.Vector2(1, 1) }, hurt: { value: 0 }, grain: { value: 0.028 },
       aoOn: { value: 0 }, aoStrength: { value: 0.85 }, vmMask: { value: 0 }, rays: { value: 0 }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) },
       sunUv: { value: new THREE.Vector2(0.5, 0.5) }, glare: { value: 0 }, sharpen: { value: 0.35 }, aspect: { value: 1 },
-      hdrOn: BV.HDR.uni.hdrOn, exposure: BV.HDR.uni.exposure
+      hdrOn: BV.HDR.uni.hdrOn, exposure: BV.HDR.uni.exposure,
+      // colour grade (v6.24: per map, see BV.PostFX.GRADES); these defaults are the original single grade
+      gTint: { value: new THREE.Vector3(1, 1, 1) }, gShadow: { value: new THREE.Vector3(0.91, 0.98, 1.09) }, gShadowAmt: { value: 0.55 },
+      gHigh: { value: new THREE.Vector3(1.07, 1.0, 0.89) }, gHighAmt: { value: 0.45 }, gSat: { value: 1.12 }, gCurve: { value: 0.26 },
+      gLift: { value: 0.012 }, gVig: { value: 0.6 }
     }, `uniform sampler2D tScene, tBloomA, tBloomB, tAO, tRays, tDepth;
         uniform float time, bloom, hurt, grain, aoOn, aoStrength, vmMask, rays, glare, sharpen, aspect, hdrOn, exposure;
-        uniform vec3 rayColor; uniform vec2 res, sunUv; varying vec2 vUv;
+        uniform vec3 rayColor, gTint, gShadow, gHigh; uniform float gShadowAmt, gHighAmt, gSat, gCurve, gLift, gVig;
+        uniform vec2 res, sunUv; varying vec2 vUv;
         ${BV.HDR.ACES}
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }
@@ -218,23 +223,32 @@ BV.PostFX = class {
             float vis = clamp(dot(texture2D(tRays, sunUv).rgb, vec3(0.333)) * 4.0, 0.0, 1.0);   // the sun is hidden behind walls
             c += rayColor * glare * vis * (exp(-dot(sd, sd) * 40.0) * 0.25 + exp(-dot(sd, sd) * 4.0) * 0.06);
           }
-          // colour grading: cool shadows, warm highlights, gentle S-curve and saturation
+          // colour grading (per map): white balance, split-toning (shadow / highlight tints), saturation,
+          // filmic S-curve and black lift
+          c *= gTint;
           float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          c = mix(c, c * vec3(0.91, 0.98, 1.09), (1.0 - smoothstep(0.0, 0.45, l)) * 0.55);
-          c = mix(c, c * vec3(1.07, 1.0, 0.89), smoothstep(0.45, 1.0, l) * 0.45);
-          c = mix(vec3(l), c, 1.12);
+          c = mix(c, c * gShadow, (1.0 - smoothstep(0.0, 0.45, l)) * gShadowAmt);
+          c = mix(c, c * gHigh, smoothstep(0.45, 1.0, l) * gHighAmt);
+          c = mix(vec3(l), c, gSat);
           vec3 s = toSRGB(c);
-          s = mix(s, s * s * (3.0 - 2.0 * s), 0.26);
-          s = s * 0.985 + 0.012;                           // lifted blacks (film toe)
+          s = mix(s, s * s * (3.0 - 2.0 * s), gCurve);
+          s = s * (1.0 - gLift * 1.25) + gLift;            // lifted blacks (film toe)
           // vignette + damage tint
           float v = smoothstep(0.85, 0.2, r2 * 1.6);
-          s *= mix(0.6, 1.0, v);
+          s *= mix(gVig, 1.0, v);
           s = mix(s, s * vec3(1.25, 0.55, 0.5), hurt * (1.0 - v * 0.6));
           // film grain (luma-weighted: stronger in the mids)
           float gl = dot(s, vec3(0.333)); s += (hash(vUv * res + fract(time) * 91.7) - 0.5) * grain * (1.0 - abs(gl - 0.5));
           gl_FragColor = vec4(s, 1.0); }`);
     this.w = 1; this.h = 1; this.frame = 0;
     this._v = new THREE.Vector3(); this._f = new THREE.Vector3();
+  }
+  /* v6.24: per-map colour grade (only with post-processing on; Low quality and the classic style are unaffected) */
+  setGrade(g) {
+    const U = this.mComp.uniforms; if (!g) return;
+    const v3 = (u, a) => { if (a) u.value.set(a[0], a[1], a[2]); };
+    v3(U.gTint, g.tint); v3(U.gShadow, g.shadow); v3(U.gHigh, g.high);
+    for (const [k, u] of [['shadowAmt', 'gShadowAmt'], ['highAmt', 'gHighAmt'], ['sat', 'gSat'], ['curve', 'gCurve'], ['lift', 'gLift'], ['vig', 'gVig']]) if (g[k] !== undefined) U[u].value = g[k];
   }
   setSize(w, h, pr) {
     const W = Math.max(1, Math.floor(w * pr)), H = Math.max(1, Math.floor(h * pr));
@@ -308,4 +322,17 @@ BV.PostFX = class {
     C.time.value += dt; C.hurt.value = hurt || 0;
     this.pass(this.mComp, null);
   }
+};
+/* v6.24 colour grades, one per map (art direction):
+   SECTOR-17   dusk freight yard — golden highlights, cool teal shadows (the original grade, a touch warmer)
+   HARBOR-9    night port        — cold moonlit blues, sodium lamps stay warm, deep but readable blacks
+   DUSTLINE    desert midday     — bleached, warm sand, soft contrast, hazy lifted shadows
+   MERIDIAN    office by day     — clean neutral-cool corporate light, low saturation
+   RAILYARD-12 night rail yard   — industrial sodium orange against steel blue */
+BV.PostFX.GRADES = {
+  sector17:   { tint: [1.09, 1.0, 0.88], shadow: [0.84, 1.0, 1.14], shadowAmt: 0.7, high: [1.12, 1.0, 0.8], highAmt: 0.6, sat: 1.16, curve: 0.32, lift: 0.01, vig: 0.56 },
+  harbor9:    { tint: [0.87, 0.98, 1.16], shadow: [0.8, 0.95, 1.22], shadowAmt: 0.75, high: [1.1, 0.98, 0.84], highAmt: 0.45, sat: 0.94, curve: 0.34, lift: 0.012, vig: 0.54 },
+  dustline:   { tint: [1.1, 1.01, 0.86], shadow: [0.98, 0.97, 1.02], shadowAmt: 0.3, high: [1.07, 1.0, 0.86], highAmt: 0.55, sat: 0.88, curve: 0.14, lift: 0.026, vig: 0.68 },
+  meridian:   { tint: [0.94, 1.01, 1.05], shadow: [0.9, 1.0, 1.08], shadowAmt: 0.6, high: [1.0, 1.0, 1.0], highAmt: 0.0, sat: 0.86, curve: 0.28, lift: 0.01, vig: 0.62 },
+  railyard12: { tint: [1.08, 0.99, 0.88], shadow: [0.86, 0.99, 1.12], shadowAmt: 0.65, high: [1.16, 0.96, 0.74], highAmt: 0.65, sat: 1.08, curve: 0.34, lift: 0.011, vig: 0.54 }
 };

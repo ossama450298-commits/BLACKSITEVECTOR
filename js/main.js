@@ -130,6 +130,7 @@
 
   /* ---------- post-processing, muzzle light, dust ---------- */
   const post = E.post = new BV.PostFX(renderer);
+  post.setGrade(BV.PostFX.GRADES[BV.MAP_ID]);   // v6.24: colour grade of this map
   const muzzleLight = new THREE.PointLight(0xffb060, 0, 10, 2); scene.add(muzzleLight);
   E.flashLight = (pos, k) => { if (blastT > 0) return; muzzleLight.position.copy(pos); muzzleLight.intensity = Math.max(muzzleLight.intensity, 4 * (k || 1)); };
   /* v6.23: explosions light the surroundings for half a second (warm, wide, flickering) with the same light —
