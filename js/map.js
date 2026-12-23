@@ -528,7 +528,7 @@ BV.Map = (function () {
         if (g0 > a) B(a, z - T, g0, z + T, 0, H, mat || 'officewall'); if (g1 > g0) B(g0, z - T, g1, z + T, 2.4, H, mat || 'officewall', { solid: false }); a = g1; } };
     const room = (x0, z0, x1, z1, mat) => mat === 'officetile' ? floor(x0, z0, x1, z1, mat) : B(x0, z0, x1, z1, -0.19, 0.012, mat, { solid: false, faces: ['py'] });   // carpets sit 1 cm above the tiles (no z-fighting)
     const furn = (k, x, z, r, w, d, h) => { office.push({ k, x, z, r: r || 0 }); if (w) { const c = Math.abs(Math.cos(r || 0)) > 0.5, hw = (c ? w : d) / 2, hd = (c ? d : w) / 2; B(x - hw, z - hd, x + hw, z + hd, 0, h, 'crate', { solid: true, faces: [] }); } };
-    const light = (x, z, i) => lamp(x, 3.35, z, 9, i || 1.0, 'white');
+    const light = (x, z, i) => { lamp(x, 3.5, z, 9, i || 1.0, 'white'); lamps[lamps.length - 1].panel = true; };   // v6.23: recessed LED panels (were industrial bell lamps)
     // ground: street / parking / alley asphalt, back yard concrete
     // ground in strips around the building (no surface under the office floor: they sat at the same height and z-fought)
     floor(-50, -36, -36.3, 34, 'concrete');            // back yard
@@ -541,7 +541,7 @@ BV.Map = (function () {
     const shellX = (x, gaps) => { wallX(x, -22, 22, gaps, 'concrete'); };
     const shellZ = (z, gaps) => { wallZ(z, -36, 24, gaps, 'concrete'); };
     shellZ(-22, [[2, 4.5]]); shellZ(22, [[-6, -2.5]]); shellX(-36, [[-1.5, 1.5]]); shellX(24, [[-3, 3]]);
-    B(-36.3, -22.3, 24.3, 22.3, H, H + 0.25, 'ceiling', { solid: true, faces: ['ny'] });
+    B(-36.3, -22.3, 24.3, 22.3, H, H + 0.25, 'ceiling', { solid: true, faces: ['ny'] }); indoor.push([-36, -22, 24, 22, H]);   // v6.23: the office was never registered as indoors (no real lamp lights, weapon lit as outdoors)
     B(-36.3, -22.3, 24.3, 22.3, H + 0.25, H + 0.6, 'roof', { solid: true, faces: ['py', 'px', 'nx', 'pz', 'nz'] });
     B(-36.5, -22.5, 24.5, 22.5, H + 0.6, H + 1.1, 'concrete', { solid: false, faces: ['px', 'nx', 'pz', 'nz'] });   // parapet
     // floors
@@ -943,7 +943,7 @@ BV.Map = (function () {
   }
 
   /* ---------------- geometry building ---------------- */
-  const TEX_SCALE = BV.TEX_SCALE = { officewall: 2.2, carpet: 2.5, ceiling: 1.2, officetile: 1.6, sand: 4, adobe: 2.6, brick2: 2.4, asphaltCracked: 3, plate: 1.2, paintLow: 1.5, roadLine: 1, siteLine: 1, manhole: 1, drain: 1, concrete: 4, concreteDark: 4, brick: 1.6, plaster: 3, metal: 3, roof: 4, crate: 1.4, crateMil: 1.6, container: 3,
+  const TEX_SCALE = BV.TEX_SCALE = { officewall: 2.2, carpet: 2.5, ceiling: 3.6, officetile: 1.6, sand: 4, adobe: 2.6, brick2: 2.4, asphaltCracked: 3, plate: 1.2, paintLow: 1.5, roadLine: 1, siteLine: 1, manhole: 1, drain: 1, concrete: 4, concreteDark: 4, brick: 1.6, plaster: 3, metal: 3, roof: 4, crate: 1.4, crateMil: 1.6, container: 3,
     asphalt: 2.6, tile: 3, dirt: 5, hazard: 1.2, window: 1, door: 1, car: 2, car2: 2, glass: 2, trim: 2, barrel: 1 };
 
   const ROUGH = { metal: 0.5, roof: 0.6, container: 0.55, hazard: 0.7, trim: 0.6, glass: 0.08, window: 0.15, door: 0.6, tile: 0.7, crateMil: 0.75 };
@@ -1134,12 +1134,20 @@ BV.Map = (function () {
     const fixGeo = new THREE.BoxGeometry(0.42, 0.05, 0.22);
     const coolFix = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xcfe2ff, toneMapped: false }), 4);
     const lampGroup = new THREE.Group();
+    const H_PANEL = 3.595, panelGeo = new THREE.PlaneGeometry(1.2, 0.6).rotateX(Math.PI / 2);
+    const panelLed = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xf4f6ff, toneMapped: false }), 3.2), frameMat = BV.mat({ color: 0xc9ccd0, roughness: 0.4, metalness: 0.7 });
     const gp = [], gc = [];
     for (const L of lamps) {
       if (L.sky || L.fest) continue;
       if (L.exit) {   // green emergency light box on the tunnel wall
         const f = new THREE.Mesh(L.ax === 'x' ? new THREE.BoxGeometry(0.5, 0.2, 0.16) : new THREE.BoxGeometry(0.16, 0.2, 0.5), BV.hdr(new THREE.MeshBasicMaterial({ color: 0x5cff8a, toneMapped: false }), 2.6));
         f.position.set(L.x, L.y, L.z); lampGroup.add(f); gp.push(L.x, L.y, L.z); gc.push(0.3, 1, 0.5); continue;
+      }
+      if (L.panel) {   // recessed 1.2 x 0.6 m LED panel in the ceiling grid: emissive diffuser + thin aluminium frame
+        const f = new THREE.Mesh(panelGeo, panelLed); f.position.set(L.x, H_PANEL, L.z); lampGroup.add(f);
+        for (const [w, d, ox, oz] of [[1.24, 0.03, 0, 0.315], [1.24, 0.03, 0, -0.315], [0.03, 0.6, 0.615, 0], [0.03, 0.6, -0.615, 0]]) {
+          const fr = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), frameMat); fr.position.set(L.x + ox, H_PANEL - 0.005, L.z + oz); lampGroup.add(fr); }
+        continue;   // no glow sprite: the HDR panel blooms by itself
       }
       if (L.wall) {   // caged bulkhead on a short bracket
         const f = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.18), fixMat); f.position.set(L.x, L.y, L.z); lampGroup.add(f);
@@ -1716,5 +1724,5 @@ BV.Map = (function () {
     if (surfCache.size > 20000) surfCache.clear(); surfCache.set(key, v); return v;
   }
   data.sunVisible = (x, y, z) => !isIndoor(x, y, z) && sunVisible(x, y, z, 0, 1, 0) === 1;
-  return { build, data, surfaceAt, findPath, nearestNode, siteAt, siteList, nearestSite, zoneName, isIndoor, get boxes() { return boxes; } };
+  return { build, data, surfaceAt, findPath, nearestNode, siteAt, siteList, nearestSite, zoneName, isIndoor, indoorRegions: () => indoor, get boxes() { return boxes; } };
 })();

@@ -201,6 +201,30 @@
     sunDisc.onBeforeRender = () => { sunDisc.position.copy(camera.position).addScaledVector(sunDir, 360); };
     if (BV.MAP_ID !== 'meridian') scene.add(sunDisc);
   }
+  /* v6.23 indoor ambient: under a roof the sky/ground fill and the sky reflections are dimmed (they used to light
+     interiors exactly like the open street, which made rooms flat). Done in the shared lighting chunk by world
+     position against the map's roofed regions, before any material is compiled: no extra lights, passes or draw
+     calls. The real lamp lights near the player are not affected. */
+  if (!BV.classic && BV.Map.indoorRegions) (function indoorAmbient() {
+    const R = BV.Map.indoorRegions().slice(0, 16); if (!R.length) return;
+    const K = (E.sunVisual < 0.2 ? 0.5 : 0.55).toFixed(3), f = (v) => (+v).toFixed(2);
+    let body = '';
+    for (const r of R) body += `  { vec2 a = p.xz - vec2(${f(r[0])}, ${f(r[1])}), b = vec2(${f(r[2])}, ${f(r[3])}) - p.xz; float d = min(min(min(a.x, a.y), min(b.x, b.y)), ${f(r[4])} - p.y); k = min(k, mix(1.0, ${K}, clamp(d / 0.12, 0.0, 1.0))); }\n`;
+    const C = THREE.ShaderChunk;
+    C.lights_pars_begin += `\nfloat bvIndoorK(vec3 p) {\n  float k = 1.0;\n${body}  return k;\n}\n`;
+    C.lights_fragment_end = `#if defined( RE_IndirectDiffuse ) || defined( RE_IndirectSpecular )
+  vec3 bvV = - vViewPosition;
+  float bvK = bvIndoorK( cameraPosition + vec3( dot( viewMatrix[ 0 ].xyz, bvV ), dot( viewMatrix[ 1 ].xyz, bvV ), dot( viewMatrix[ 2 ].xyz, bvV ) ) );
+#endif
+#if defined( RE_IndirectDiffuse )
+  irradiance *= bvK; iblIrradiance *= bvK;
+#endif
+#if defined( RE_IndirectSpecular )
+  radiance *= bvK;
+#endif
+` + C.lights_fragment_end;
+    E.indoorAmbient = +K;
+  })();
   BV.timings.mapTotal = performance.now() - t0; const tEnv = performance.now();
   // image-based lighting: capture the level once into a prefiltered env map (modern style only)
   if (!BV.classic) try {
@@ -224,17 +248,47 @@
   E.buildMs = Math.round(performance.now() - t0);
 
   /* ---------- settings ---------- */
-  /* real point lights at interior lamps (count depends on quality) */
-  const lampLights = [];
+  /* real lights at interior lamps (count depends on quality).
+     v6.23: the lights follow the player — every 0.25 s the N slots go to the N interior lamps nearest the camera
+     (before, the first N lamps of the map were lit for the whole match and every other room had no real light).
+     A slot that changes lamp fades out, moves and fades in (no popping); the light count never changes, so no
+     shader recompiles. Office ceiling panels (MERIDIAN) use downward spot lights: pools of light on the floor and
+     desks instead of hot circles on the ceiling. */
+  const lampLights = [], lampCands = [];
+  let lampT = 0;
   function setLampLights(n) {
-    while (lampLights.length > n) scene.remove(lampLights.pop());
-    const cands = BV.Map.data.lamps.filter(L => BV.Map.isIndoor(L.x, L.y - 0.5, L.z) || L.sky).sort((a, b) => (b.sky ? 1 : 0) - (a.sky ? 1 : 0) || b.i - a.i);
-    for (let i = lampLights.length; i < Math.min(n, cands.length); i++) {
-      const L = cands[i];
-      const pl = new THREE.PointLight(L.sky ? 0xc4d6ea : 0xffbe78, L.sky ? 1.5 : 1.25, L.r * 1.35, 2);
-      pl.position.set(L.x, L.y - 0.3, L.z); scene.add(pl); lampLights.push(pl);
+    while (lampLights.length > n) { const s = lampLights.pop(); scene.remove(s.l); if (s.l.target) scene.remove(s.l.target); }
+    lampCands.length = 0;
+    for (const L of BV.Map.data.lamps) if (BV.Map.isIndoor(L.x, L.y - 0.5, L.z) || L.sky) lampCands.push(L);
+    for (let i = lampLights.length; i < Math.min(n, lampCands.length); i++) {
+      let l;
+      if (BV.Map.data.office) { l = new THREE.SpotLight(0xf2f0ea, 0, 11, 0.95, 0.9, 2); scene.add(l.target); }
+      else l = new THREE.PointLight(0xffbe78, 0, 10, 2);
+      scene.add(l); lampLights.push({ l, L: null, want: null, k: 0 });
     }
+    lampT = 0; updateLampLights(1);
     scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+  }
+  function placeLamp(s) {
+    const L = s.L, l = s.l; if (!L) return;
+    if (l.isSpotLight) { l.position.set(L.x, L.y - 0.02, L.z); l.target.position.set(L.x, 0, L.z); l.target.updateMatrixWorld(); l.distance = L.r * 1.25; l.userData.base = 2.6 * (L.i || 1); }
+    else { l.position.set(L.x, L.y - 0.3, L.z); l.color.setHex(L.sky ? 0xc4d6ea : 0xffbe78); l.distance = L.r * 1.35; l.userData.base = L.sky ? 1.5 : 1.25; }
+  }
+  function updateLampLights(dt) {
+    if (!lampLights.length) return;
+    if ((lampT -= dt) <= 0) {
+      lampT = 0.25; const c = camera.position;
+      // nearest lamps (skylights count a little closer: they light whole halls)
+      const d2 = (L) => { const dx = L.x - c.x, dy = (L.y - c.y) * 0.5, dz = L.z - c.z; return (dx * dx + dy * dy + dz * dz) * (L.sky ? 0.5 : 1); };
+      const best = lampCands.slice().sort((a, b) => d2(a) - d2(b)).slice(0, lampLights.length);
+      const free = lampLights.filter(s => !best.includes(s.want));
+      for (const L of best) if (!lampLights.some(s => s.want === L)) { const s = free.shift(); if (s) s.want = L; }
+    }
+    for (const s of lampLights) {
+      if (s.want !== s.L) { s.k -= dt * 6; if (s.k <= 0) { s.k = 0; s.L = s.want; placeLamp(s); } }
+      else if (s.k < 1) s.k = Math.min(1, s.k + dt * 4);
+      s.l.intensity = (s.l.userData.base || 0) * s.k;
+    }
   }
   E.QUALITY = {
     low:    { pr: 0.6,  shadow: 0,    far: 110, props: 0, lights: 0,  post: false, bloom: 0,    ao: false, rays: false, sharpen: 0 },
@@ -601,7 +655,7 @@
       // world frozen; keep rendering the current frame
     }
     BV.Input.endFrame();
-    updateDust(dt);
+    updateDust(dt); updateLampLights(dt);
     BV.Props.update(performance.now() / 1000);
     if (renderer.shadowMap.enabled) {
       // shadow map: every frame on High/Ultra, every 2nd frame on Low/Medium
