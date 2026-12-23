@@ -192,7 +192,9 @@ BV.Real = (function () {
       city: MID !== 'dustline' && MID !== 'meridian', warehouse: MID === 'sector17' || MID === 'harbor9', outpost: MID === 'dustline',
       kit: MID !== 'meridian' && MID !== 'railyard12', office: MID === 'meridian'
     };
-    if (BV.REAL.city && need.city) jobs.push(parse(BV.REAL.city).then(g => { styleMaterials(g.scene); city = BV.Models.flatten(g.scene); city.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } }); }));
+    if (BV.REAL.city && need.city) jobs.push(parse(BV.REAL.city).then(g => { styleMaterials(g.scene); city = BV.Models.flatten(g.scene); city.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false;
+      // v6.23: no normal maps on the far city (300 m away they add nothing; without tangents, faces with constant UVs gave NaN pixels)
+      [].concat(o.material).forEach(m => { if (m.normalMap) { m.normalMap = null; m.needsUpdate = true; } }); } }); }));
     // first-person packs: only the starting kit (pistols, knife) is loaded up front; every other weapon's
     // pack is fetched the first time the player equips it (ensurePack), ~9 MB less before the menu opens
     for (const id in PACKS) { const c = PACKS[id]; if (EAGER_PACKS.has(c.data)) { const pr = ensurePack(id); if (pr) jobs.push(pr); } }

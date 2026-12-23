@@ -1128,16 +1128,17 @@ BV.Map = (function () {
     // lamp fixtures + glow sprites
     const glowMat = new THREE.SpriteMaterial({ map: BV.Textures.glow(), color: 0xffc070, transparent: true, opacity: 0.45, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
     const glowMatCool = glowMat.clone(); glowMatCool.color = new THREE.Color(0x9cc4ff);
-    const fixMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false });
+    BV.hdr(glowMat, 2.2); BV.hdr(glowMatCool, 2.2);   // v6.23: emissive sources are brighter than lit surfaces in the HDR pipeline
+    const fixMat = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false }), 5);
     const bracketMat = BV.mat({ color: 0x2a2c2a, roughness: 0.5, metalness: 0.6 });
     const fixGeo = new THREE.BoxGeometry(0.42, 0.05, 0.22);
-    const coolFix = new THREE.MeshBasicMaterial({ color: 0xcfe2ff, toneMapped: false });
+    const coolFix = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xcfe2ff, toneMapped: false }), 4);
     const lampGroup = new THREE.Group();
     const gp = [], gc = [];
     for (const L of lamps) {
       if (L.sky || L.fest) continue;
       if (L.exit) {   // green emergency light box on the tunnel wall
-        const f = new THREE.Mesh(L.ax === 'x' ? new THREE.BoxGeometry(0.5, 0.2, 0.16) : new THREE.BoxGeometry(0.16, 0.2, 0.5), new THREE.MeshBasicMaterial({ color: 0x5cff8a, toneMapped: false }));
+        const f = new THREE.Mesh(L.ax === 'x' ? new THREE.BoxGeometry(0.5, 0.2, 0.16) : new THREE.BoxGeometry(0.16, 0.2, 0.5), BV.hdr(new THREE.MeshBasicMaterial({ color: 0x5cff8a, toneMapped: false }), 2.6));
         f.position.set(L.x, L.y, L.z); lampGroup.add(f); gp.push(L.x, L.y, L.z); gc.push(0.3, 1, 0.5); continue;
       }
       if (L.wall) {   // caged bulkhead on a short bracket
@@ -1155,7 +1156,7 @@ BV.Map = (function () {
     // all lamp glows in a single draw call
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
-    scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: BV.Textures.glow(), size: 1.5, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+    scene.add(new THREE.Points(gg, BV.hdr(new THREE.PointsMaterial({ map: BV.Textures.glow(), size: 1.5, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2)));
     // decals
     for (const d of decals) {
       const mat = BV.mat({ map: d.tex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.9 });
@@ -1202,11 +1203,11 @@ BV.Map = (function () {
     }
     if (beacons.length) {   // blinking red obstruction lights (one draw call)
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(beacons.flat(), 3));
-      const bm = new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff2a14, size: 1.1, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+      const bm = BV.hdr(new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff2a14, size: 1.1, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2.6);
       const pts = new THREE.Points(bg, bm); pts.frustumCulled = false;
       pts.onBeforeRender = () => { const t = performance.now() / 1000 % 1.6; bm.opacity = t < 0.25 ? 1 : t < 0.5 ? 1 - (t - 0.25) * 3.6 : 0.08; };
       scene.add(pts);
-      const lensM = new THREE.MeshBasicMaterial({ color: 0xff3018, toneMapped: false });
+      const lensM = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xff3018, toneMapped: false }), 4);
       for (const b of beacons) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), lensM); m.position.set(b[0], b[1], b[2]); scene.add(m); }
     }
   }
@@ -1259,7 +1260,7 @@ BV.Map = (function () {
           cyl(g, bulb, 0.045, 0.045, 0.1, x, y, z, 0, 0, 6); gp.push(x, y - 0.02, z); }
         for (const e of [p.a, p.b]) box(g, steel(), 0.08, 0.08, 0.3, e[0], e[1], e[2] + (e[2] < 0 ? 0.12 : -0.12));   // wall anchors
         const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
-        const glow = new THREE.Points(gg, new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xffb862, size: 0.7, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+        const glow = new THREE.Points(gg, BV.hdr(new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xffb862, size: 0.7, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2.4));
         g.add(glow);
         return g;
       },
@@ -1300,7 +1301,7 @@ BV.Map = (function () {
         box(g, mm('panel', { color: 0x1d1f1c, roughness: 0.5 }), 0.6, 0.45, 0.02, 0.8, 1.0, 0.81);
         cyl(g, steel(), 0.08, 0.08, 0.9, 1.1, 1.9, -0.4, 0, 0, 8);                        // exhaust
         cyl(g, steel(), 0.1, 0.08, 0.12, 1.1, 2.37, -0.4, 0, 0, 8);
-        const ledM = new THREE.MeshBasicMaterial({ color: 0x40ff60, toneMapped: false });
+        const ledM = BV.hdr(new THREE.MeshBasicMaterial({ color: 0x40ff60, toneMapped: false }), 3);
         box(g, ledM, 0.05, 0.05, 0.02, 0.62, 1.12, 0.825);
         g.position.set(p.x, 0, p.z); g.rotation.y = p.ry || 0; return g;
       },
@@ -1346,12 +1347,12 @@ BV.Map = (function () {
         const g = new THREE.Group(), m = steel();
         cyl(g, m, 0.06, 0.08, 4.4, 0, 2.2, 0, 0, 0, 8);
         box(g, mm('sigHead', { color: 0x101010, roughness: 0.6 }), 0.42, 1.0, 0.25, 0, 4.1, 0);
-        const red = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }), dim = mm('sigDim', { color: 0x1c2a1c, roughness: 0.3 });
+        const red = BV.hdr(new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }), 4), dim = mm('sigDim', { color: 0x1c2a1c, roughness: 0.3 });
         cyl(g, red, 0.1, 0.1, 0.04, 0, 4.35, 0.14, Math.PI / 2, 0, 12); cyl(g, dim, 0.1, 0.1, 0.04, 0, 3.95, 0.14, Math.PI / 2, 0, 12);
         box(g, mm('sigHood', { color: 0x0c0c0c, roughness: 0.6 }), 0.3, 0.03, 0.16, 0, 4.47, 0.2);
         box(g, m, 0.7, 0.04, 0.04, 0, 3.0, -0.1);                                       // ladder landing
         const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute([0, 4.35, 0.2], 3));
-        g.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff3020, size: 1.0, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+        g.add(new THREE.Points(gg, BV.hdr(new THREE.PointsMaterial({ map: BV.Textures.glow(), color: 0xff3020, size: 1.0, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2.4)));
         g.position.set(p.x, 0, p.z); g.rotation.y = p.ry; return g;
       },
       laundry(p) {   // washing line with hanging cloths (desert alleys)
@@ -1513,7 +1514,7 @@ BV.Map = (function () {
     sg.globalCompositeOperation = 'destination-out'; sg.fillStyle = hg; sg.fillRect(0, 0, 32, 128);
     const st = new THREE.CanvasTexture(shaftC);
     const shaftMat = new THREE.MeshBasicMaterial({ map: st, transparent: true, opacity: BV.classic ? 0.09 : 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
-    const panelMat = new THREE.MeshBasicMaterial({ color: 0x9aa6b2, toneMapped: false });
+    const panelMat = BV.hdr(new THREE.MeshBasicMaterial({ color: 0x9aa6b2, toneMapped: false }), 2.2);
     for (const [x, z] of skylights) {
       const pnl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), panelMat); pnl.rotation.x = Math.PI / 2; pnl.position.set(x, 5.98, z); scene.add(pnl);
       for (let k = 0; k < 3; k++) {
@@ -1581,7 +1582,7 @@ BV.Map = (function () {
     const tex = (BV.Real && BV.Real.skyTexture(data.env && data.env.sky)) || BV.Textures.make('sky', { size: 512, h: 256 });
     tex.wrapT = THREE.ClampToEdgeWrapping;
     const geo = new THREE.SphereGeometry(400, 24, 12);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false });
+    const mat = BV.HDR.invAces(new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));   // v6.23: same look in the HDR pipeline
     const sky = new THREE.Mesh(geo, mat); sky.renderOrder = -1;
     scene.add(sky); return sky;
   }

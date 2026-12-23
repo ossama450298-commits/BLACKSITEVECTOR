@@ -137,7 +137,7 @@ BV.Props = (function () {
     });
     instanced(scene, cabGeo, cabMat, cabList, 0);
     const ledGeo = new THREE.BufferGeometry(); ledGeo.setAttribute('position', new THREE.Float32BufferAttribute(ledP, 3)); ledGeo.setAttribute('color', new THREE.Float32BufferAttribute(ledC, 3));
-    leds = new THREE.Points(ledGeo, new THREE.PointsMaterial({ size: 0.09, vertexColors: true, map: BV.Textures.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    leds = new THREE.Points(ledGeo, BV.hdr(new THREE.PointsMaterial({ size: 0.09, vertexColors: true, map: BV.Textures.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 2.5));
     add(scene, leds, 1);
     const conduitList = cablesFrom.map(p => ({ p: [p[0], p[1] + 1.6, p[2]], s: [1, 3.2, 1] }));
     instanced(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 6), S({ color: 0x5a5d58, roughness: 0.5, metalness: 0.6 }), conduitList, 1, false);

@@ -11,6 +11,46 @@
    view-model is drawn on top, so the gun and arms never receive AO.
    ===================================================================== */
 'use strict';
+/* v6.23 HDR pipeline. Three r128 applies the tone curve inside every material, so the post chain used to
+   receive an already compressed 0..1 image: the bloom could not tell a lamp or a muzzle flash from a sunlit
+   wall. With post-processing on, materials now render linear HDR (renderer.toneMapping = None) and the
+   composite applies the same ACES curve and exposure after AO and bloom. Emissive sources registered with
+   BV.hdr(material, k) are k times brighter in HDR mode, so only they reach the bloom threshold.
+   Materials that bypass tone mapping on purpose (the sky) undo the curve in HDR mode (BV.HDR.invAces). */
+BV.HDR = { on: false, mats: [], uni: { hdrOn: { value: 0 }, exposure: { value: 1.15 } } };
+BV.HDR.ACES = `vec3 bvRRT(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+  vec3 bvACES(vec3 c, float e){
+    const mat3 I = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+    const mat3 O = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+    c *= e / 0.6; c = I * c; c = bvRRT(c); c = O * c; return clamp(c, 0.0, 1.0); }
+  vec3 bvInvACES(vec3 y, float e){   // exact inverse of the fitted curve (display-referred input below ~0.99)
+    const mat3 Ii = mat3(vec3(1.76474, -0.14703, -0.03634), vec3(-0.67578, 1.16025, -0.16244), vec3(-0.08896, -0.01322, 1.19878));
+    const mat3 Oi = mat3(vec3(0.64304, 0.05927, 0.00596), vec3(0.31119, 0.93144, 0.06393), vec3(0.04578, 0.00929, 0.93011));
+    vec3 v = clamp(Oi * clamp(y, 0.0, 0.985), 0.0, 0.985);
+    vec3 A = 1.0 - 0.983729 * v, B = 0.0245786 - 0.4329510 * v, C = -0.000090537 - 0.238081 * v;
+    vec3 x = (-B + sqrt(max(B * B - 4.0 * A * C, 0.0))) / (2.0 * A);
+    return max(Ii * x, 0.0) * 0.6 / e; }`;
+BV.hdr = function (mat, k) {   // register an emissive material: colour x k while the HDR pipeline is on
+  if (!mat || !mat.color || mat.userData.hdrBase) return mat;
+  mat.userData.hdrK = k; mat.userData.hdrBase = mat.color.clone(); BV.HDR.mats.push(mat);
+  if (BV.HDR.on) mat.color.multiplyScalar(k);
+  return mat;
+};
+BV.HDR.apply = function (on) {
+  this.on = on; this.uni.hdrOn.value = on ? 1 : 0;
+  for (const m of this.mats) m.color.copy(m.userData.hdrBase).multiplyScalar(on ? m.userData.hdrK : 1);
+};
+BV.HDR.k = (mat) => (BV.HDR.on && mat && mat.userData.hdrK) || 1;
+/* sky / display-referred materials: undo the composite's tone curve so they look exactly as authored */
+BV.HDR.invAces = function (mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.hdrOn = BV.HDR.uni.hdrOn; sh.uniforms.hdrExposure = BV.HDR.uni.exposure;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float hdrOn, hdrExposure;\n' + BV.HDR.ACES)
+      .replace('#include <tonemapping_fragment>', 'if (hdrOn > 0.5) gl_FragColor.rgb = bvInvACES(gl_FragColor.rgb, hdrExposure);\n#include <tonemapping_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'bv-inv-aces';
+  return mat;
+};
 BV.PostFX = class {
   constructor(renderer) {
     this.r = renderer; this.enabled = true;
@@ -27,7 +67,7 @@ BV.PostFX = class {
     } else { this.ao = false; this.rays = false; }
     const small = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     // 0,1: bloom 1/4 · 2,3: bloom 1/8 · 4,5: AO 1/2 · 6,7: shafts 1/4
-    this.rt = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.WebGLRenderTarget(1, 1, small));
+    this.rt = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => new THREE.WebGLRenderTarget(1, 1, small));   // 8: sky mask 1/4 (HDR bloom)
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
     this.scene = new THREE.Scene(); this.scene.add(this.quad);
@@ -89,11 +129,12 @@ BV.PostFX = class {
       }`);
 
     /* ---------- sun shafts: bright sky mask → radial blur toward the sun ---------- */
-    this.mRayMask = mk({ tDepth: { value: null }, tScene: { value: null }, sunUv: { value: new THREE.Vector2(0.5, 0.5) }, aspect: { value: 1 } },
-      `uniform sampler2D tDepth, tScene; uniform vec2 sunUv; uniform float aspect; varying vec2 vUv;
+    this.mRayMask = mk({ tDepth: { value: null }, tScene: { value: null }, sunUv: { value: new THREE.Vector2(0.5, 0.5) }, aspect: { value: 1 }, hdrOn: BV.HDR.uni.hdrOn, exposure: BV.HDR.uni.exposure },
+      `uniform sampler2D tDepth, tScene; uniform vec2 sunUv; uniform float aspect, hdrOn, exposure; varying vec2 vUv;
+      ${BV.HDR.ACES}
       void main(){
         float sky = step(0.99999, texture2D(tDepth, vUv).x);
-        vec3 c = texture2D(tScene, vUv).rgb;
+        vec3 c = texture2D(tScene, vUv).rgb; if (hdrOn > 0.5) c = bvACES(c, exposure);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         vec2 d = (vUv - sunUv) * vec2(aspect, 1.0);
         float g = exp(-dot(d, d) * 9.0);
@@ -110,11 +151,22 @@ BV.PostFX = class {
       }`);
 
     /* ---------- bloom ---------- */
-    this.mBright = mk({ tDiffuse: { value: null }, threshold: { value: 0.72 }, knee: { value: 0.35 } },
-      `uniform sampler2D tDiffuse; uniform float threshold, knee; varying vec2 vUv;
-        void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = max(max(c.r,c.g),c.b);
-          float s = clamp((l - threshold + knee) / (2.0*knee), 0.0, 1.0); s = s*s*knee*2.0;
-          float w = max(s, l - threshold) / max(l, 1e-4); gl_FragColor = vec4(c * w, 1.0); }`);
+    // bright pass. HDR: lit surfaces stay under the threshold and only light sources (lamps, flashes, fire, sparks)
+    // bloom. The sky is display-referred (it is inverse-tone-mapped to keep its look), so sky pixels — found with a
+    // mask made from the world depth before the view-model is drawn — keep the old display-space threshold.
+    this.mBright = mk({ tDiffuse: { value: null }, tSky: { value: null }, threshold: { value: 0.72 }, knee: { value: 0.35 }, hdrOn: BV.HDR.uni.hdrOn, exposure: BV.HDR.uni.exposure, hdrThreshold: { value: 1.9 }, hdrKnee: { value: 0.9 } },
+      `uniform sampler2D tDiffuse, tSky; uniform float threshold, knee, hdrOn, exposure, hdrThreshold, hdrKnee; varying vec2 vUv;
+        ${BV.HDR.ACES}
+        vec3 bright(vec3 c, float th, float kn){ float l = max(max(c.r,c.g),c.b);
+          float s = clamp((l - th + kn) / (2.0*kn), 0.0, 1.0); s = s*s*kn*2.0;
+          return c * (max(s, l - th) / max(l, 1e-4)); }
+        void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb;
+          if (hdrOn < 0.5) { gl_FragColor = vec4(bright(c, threshold, knee), 1.0); return; }
+          vec3 bh = bright(min(c * exposure, vec3(24.0)), hdrThreshold, hdrKnee) / exposure;   // scene units: the composite exposes it with the rest
+          vec3 bd = bright(bvACES(c, exposure), threshold, knee);
+          gl_FragColor = vec4(mix(bh, bd, texture2D(tSky, vUv).r), 1.0); }`);
+    this.mSky = mk({ tDepth: { value: null } }, `uniform sampler2D tDepth; varying vec2 vUv;
+      void main(){ gl_FragColor = vec4(step(0.99999, texture2D(tDepth, vUv).x), 0.0, 0.0, 1.0); }`);
     this.mBlur = mk({ tDiffuse: { value: null }, dir: { value: new THREE.Vector2() } },
       `uniform sampler2D tDiffuse; uniform vec2 dir; varying vec2 vUv;
         void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb * 0.227027;
@@ -127,10 +179,12 @@ BV.PostFX = class {
       tScene: { value: null }, tBloomA: { value: null }, tBloomB: { value: null }, tAO: { value: null }, tRays: { value: null }, tDepth: { value: null },
       time: { value: 0 }, bloom: { value: 0.55 }, res: { value: new THREE.Vector2(1, 1) }, hurt: { value: 0 }, grain: { value: 0.028 },
       aoOn: { value: 0 }, aoStrength: { value: 0.85 }, vmMask: { value: 0 }, rays: { value: 0 }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) },
-      sunUv: { value: new THREE.Vector2(0.5, 0.5) }, glare: { value: 0 }, sharpen: { value: 0.35 }, aspect: { value: 1 }
+      sunUv: { value: new THREE.Vector2(0.5, 0.5) }, glare: { value: 0 }, sharpen: { value: 0.35 }, aspect: { value: 1 },
+      hdrOn: BV.HDR.uni.hdrOn, exposure: BV.HDR.uni.exposure
     }, `uniform sampler2D tScene, tBloomA, tBloomB, tAO, tRays, tDepth;
-        uniform float time, bloom, hurt, grain, aoOn, aoStrength, vmMask, rays, glare, sharpen, aspect;
+        uniform float time, bloom, hurt, grain, aoOn, aoStrength, vmMask, rays, glare, sharpen, aspect, hdrOn, exposure;
         uniform vec3 rayColor; uniform vec2 res, sunUv; varying vec2 vUv;
+        ${BV.HDR.ACES}
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }
         void main(){
@@ -143,6 +197,7 @@ BV.PostFX = class {
           vec3 n4 = texture2D(tScene, vUv + vec2(px.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(px.x, 0.0)).rgb
                   + texture2D(tScene, vUv + vec2(0.0, px.y)).rgb + texture2D(tScene, vUv - vec2(0.0, px.y)).rgb;
           vec3 mn = min(c, n4 * 0.25), mx = max(c, n4 * 0.25);
+          if (hdrOn > 0.5) { mn = mn / (1.0 + mn); mx = mx / (1.0 + mx); }   // HDR: the sharpening amount is judged on a compressed copy
           float amp = clamp(min(min(mn.g, 1.0 - mx.g), 1.0) / max(mx.g, 1e-3), 0.0, 1.0);
           c = max(c + (c - n4 * 0.25) * sharpen * sqrt(amp) * 1.6, 0.0);
           // ambient occlusion (world only: the view-model is masked out by its own depth)
@@ -154,6 +209,7 @@ BV.PostFX = class {
           }
           vec3 b = texture2D(tBloomA, vUv).rgb * 0.6 + texture2D(tBloomB, vUv).rgb * 0.8;
           c += b * bloom;
+          if (hdrOn > 0.5) c = bvACES(c, exposure);   // tone curve after AO and bloom (same curve and exposure as the materials used)
           // volumetric sun shafts + soft glare around the sun
           if (rays > 0.0) {
             vec3 sh = texture2D(tRays, vUv).rgb;
@@ -188,7 +244,7 @@ BV.PostFX = class {
     this.rt[0].setSize(W >> 2, H >> 2); this.rt[1].setSize(W >> 2, H >> 2);
     this.rt[2].setSize(W >> 3, H >> 3); this.rt[3].setSize(W >> 3, H >> 3);
     this.rt[4].setSize(W >> 1, H >> 1); this.rt[5].setSize(W >> 1, H >> 1);
-    this.rt[6].setSize(W >> 2, H >> 2); this.rt[7].setSize(W >> 2, H >> 2);
+    this.rt[6].setSize(W >> 2, H >> 2); this.rt[7].setSize(W >> 2, H >> 2); this.rt[8].setSize(W >> 2, H >> 2);
     this.mComp.uniforms.res.value.set(W, H);
     this.mComp.uniforms.aspect.value = this.mRayMask.uniforms.aspect.value = W / H;
   }
@@ -198,6 +254,7 @@ BV.PostFX = class {
   afterWorld(camera, sunDir) {
     if (!this.hasDepth) return;
     const depth = this.rtScene.depthTexture;
+    if (BV.HDR.on) { this.mSky.uniforms.tDepth.value = depth; this.pass(this.mSky, this.rt[8]); }
     if (this.ao) {
       const U = this.mAO.uniforms, P = camera.projectionMatrix.elements;
       U.tDepth.value = depth; U.projInv.value.copy(camera.projectionMatrixInverse);
@@ -231,7 +288,7 @@ BV.PostFX = class {
   }
   end(dt, hurt, vmDrawn) {
     const U = this.mBlur.uniforms;
-    this.mBright.uniforms.tDiffuse.value = this.rtScene.texture; this.pass(this.mBright, this.rt[0]);
+    this.mBright.uniforms.tDiffuse.value = this.rtScene.texture; this.mBright.uniforms.tSky.value = this.rt[8].texture; this.pass(this.mBright, this.rt[0]);
     const blur = (a, b, w, h, k) => {
       U.tDiffuse.value = a.texture; U.dir.value.set(k / w, 0); this.pass(this.mBlur, b);
       U.tDiffuse.value = b.texture; U.dir.value.set(0, k / h); this.pass(this.mBlur, a);

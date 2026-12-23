@@ -53,7 +53,7 @@
   renderer.outputEncoding = THREE.sRGBEncoding;
   // classic: plain sRGB output, no filmic tone curve (era-correct direct colour)
   renderer.toneMapping = BV.classic ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.15; BV.HDR.uni.exposure.value = 1.15;
   if (BV.classic) document.body.classList.add('classic');
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -164,7 +164,7 @@
     if (env.hemiSky !== undefined) { hemi.color.setHex(env.hemiSky); hemi.groundColor.setHex(env.hemiGround); hemi.intensity = env.hemi * (BV.classic ? 0.85 : 1); }
     if (env.sun !== undefined) { sun.color.setHex(env.sun); sun.intensity = env.sunI * (BV.classic ? 0.6 : 1); }
     if (env.fog !== undefined) scene.fog.color.setHex(env.fog);
-    if (env.exposure) renderer.toneMappingExposure = env.exposure;
+    if (env.exposure) { renderer.toneMappingExposure = env.exposure; BV.HDR.uni.exposure.value = env.exposure; }
     if (BV.Map.data.water) {   // dark harbour water beyond the quay, with soft moving highlights
       const wm = new THREE.MeshStandardMaterial({ color: 0x0a1722, roughness: 0.18, metalness: 0.55 });
       wm.onBeforeCompile = (sh) => { sh.uniforms.uT = { value: 0 }; wm.userData.sh = sh;
@@ -254,6 +254,13 @@
     post.sharpen = Q.sharpen || 0; post.rayStrength = E.sunVisual;
     post.mComp.uniforms.rayColor.value.copy(sun.color);
     post.enabled = !BV.classic && Q.post && s.postfx !== false;
+    // v6.23: with the post chain the materials render linear HDR and the composite applies ACES
+    const hdr = post.enabled && post.hasDepth, tm = BV.classic ? THREE.NoToneMapping : hdr ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    if (renderer.toneMapping !== tm) {
+      renderer.toneMapping = tm;
+      [scene, vmScene].forEach(sc => sc.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }));
+    }
+    BV.HDR.apply(hdr);
     document.getElementById('vignette').style.display = post.enabled || BV.classic ? 'none' : '';
     const shadowSize = BV.classic ? 0 : Q.shadow;
     const wantShadows = shadowSize > 0;

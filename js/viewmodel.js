@@ -21,10 +21,12 @@ BV.Viewmodel = class {
     // flash: star sprite + 3 crossed side planes (gives volume from any angle) + light
     const flashTex = BV.Textures.flash();
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffe0b0, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    BV.hdr(this.flash.material, 3.2);   // v6.23: the flash is a real light source in the HDR pipeline (bloom)
     this.flash.visible = false; this.flash.renderOrder = 10;
     this.cone = new THREE.Group();
     const coneTex = this.coneTexture();
     const coneMat = new THREE.MeshBasicMaterial({ map: coneTex, color: 0xffd2a0, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+    BV.hdr(coneMat, 2.6);
     for (let i = 0; i < 3; i++) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.26), coneMat); pl.rotation.set(Math.PI / 2, 0, i * Math.PI / 3); pl.position.z = -0.13; pl.renderOrder = 10; this.cone.add(pl); }
     this.cone.visible = false;
     this.flashLight = new THREE.PointLight(0xffb060, 0, 3); this.root.add(this.flashLight);
