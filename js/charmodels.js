@@ -101,6 +101,15 @@ BV.CharModels = (function () {
     const kneelClip = BV.Real.clips.Plant ? THREE.AnimationUtils.subclip(BV.Real.clips.Plant, 'Kneel', 42, 138, 30) : null;
     const kneel = kneelClip ? mixer.clipAction(kneelClip) : null; if (kneel) { kneel.play(); kneel.setEffectiveWeight(0); }
     let wK = 0;
+    /* v6.25 locomotion. Measured from the clips (stance-foot speed relative to the hips, m/s, and the phase where the
+       left foot is forward): the clips are now driven by one shared gait phase, so walk/jog/sprint stay in step while
+       they blend, and the phase advances with the real ground speed, so the feet no longer slide. */
+    const GAIT = { walk: { v: 0.87, off: 0 }, jog: { v: 4.95, off: 0.942 }, sprint: { v: 7.2, off: 0.85 }, cwalk: { v: 0.7, off: 0 } };
+    for (const n in GAIT) { const a = L[n]; GAIT[n].stride = a ? GAIT[n].v * a.getClip().duration : 1; if (a) a.timeScale = 0; }
+    let gaitPh = 0, hipW = null, hipBack = false, turning = false, lastYaw = null, bank = 0, lastMoveYaw = null;
+    const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _ax2 = new THREE.Vector3(), _fw = new THREE.Vector3();
+    // rotate a bone about a world axis (its parent chain unchanged)
+    function twistBone(b, axisW, ang) { if (!b || Math.abs(ang) < 1e-4) return; b.getWorldQuaternion(_q1); _ax2.copy(axisW).applyQuaternion(_q2.copy(_q1).invert()); b.quaternion.multiply(_q1.setFromAxisAngle(_ax2, ang)); }
     const wL = {}, wU = {}; for (const k in L) wL[k] = 0; for (const k in U) wU[k] = 0;
     const supportLocal = new THREE.Vector3(), _tw = new THREE.Vector3(), _belt = new THREE.Vector3(), _sh = new THREE.Vector3(), _v = new THREE.Vector3();
     let currentGun = null, dying = false, lastDie = 0, kick = 0, relPh = 0, ikW = 0, cls = 'rifle', lodAcc = 0, lodN = 0;
@@ -142,14 +151,39 @@ BV.CharModels = (function () {
         wP += ((working ? 1 : 0) - wP) * Math.min(1, dt * 6); workT += dt; api._work = st.work;
         gunHolder.visible = wK < 0.4 && wP < 0.4;              // weapon slung while the hands work on the charge
         const crouching = crouch > 0.5 || working, moving = speed > 0.35 && !working;
+        // ---- lower body follows the movement, upper body the aim (v6.25) ----
+        // the hips turn toward the direction of travel (or away from it when backing up, the legs then play backwards);
+        // standing still they keep their place until the aim has turned ~50° away, then step round to face it
+        const yaw = st.yaw != null ? st.yaw : root.rotation.y;
+        if (hipW == null) hipW = yaw;
+        let stepTurn = 0;
+        if (moving && st.moveYaw != null) {
+          const rel = BV.U.angDiff(yaw, st.moveYaw);
+          if (Math.abs(rel) > 1.72) hipBack = true; else if (Math.abs(rel) < 1.5) hipBack = false;   // ~99° / ~86°: hysteresis, no flip-flop
+          const want = hipBack ? st.moveYaw + Math.PI : st.moveYaw;
+          hipW += BV.U.angDiff(hipW, want) * Math.min(1, dt * 10); turning = false;
+        } else if (!working) {
+          const d = BV.U.angDiff(hipW, yaw);
+          if (Math.abs(d) > 0.85) turning = true; else if (Math.abs(d) < 0.08) turning = false;
+          if (turning) { const stp = BV.U.clamp(d, -dt * 5, dt * 5); hipW += stp; stepTurn = Math.abs(stp) / Math.max(dt, 1e-3); }
+          hipBack = false;
+        } else { hipW = yaw; hipBack = false; }
+        // never more than 75° between hips and chest
+        const LIM = 1.3; let off = BV.U.angDiff(yaw, hipW); if (off > LIM) { off = LIM; hipW = yaw + LIM; } else if (off < -LIM) { off = -LIM; hipW = yaw - LIM; }
+        api._hipOff = off;
         const tL = { idle: 0, walk: 0, jog: 0, sprint: 0, cidle: 0, cwalk: 0 };
-        if (crouching) tL[moving ? 'cwalk' : 'cidle'] = 1; else if (!moving) tL.idle = 1; else if (st.sprint) tL.sprint = 1; else if (speed < 2.6) tL.walk = 1; else tL.jog = 1;
+        let gSpeed = speed;
+        if (crouching) tL[moving ? 'cwalk' : 'cidle'] = 1;
+        else if (!moving) { if (stepTurn > 0.5) { tL.walk = 1; gSpeed = 0.75; } else tL.idle = 1; }
+        else if (st.sprint) tL.sprint = 1;
+        else { const w = BV.U.clamp((speed - 1.0) / 2.6, 0, 1); tL.walk = 1 - w; tL.jog = w; }
         for (const n in L) { if (!L[n]) continue; wL[n] += (tL[n] - wL[n]) * k; L[n].setEffectiveWeight(wL[n] * (1 - wK)); }
-        const dir = st.back ? -1 : 1;
-        if (L.walk) L.walk.timeScale = dir * BV.U.clamp(speed / 1.6, 0.6, 1.6);
-        if (L.jog) L.jog.timeScale = dir * BV.U.clamp(speed / 4.2, 0.7, 1.5);
-        if (L.sprint) L.sprint.timeScale = BV.U.clamp(speed / 6.5, 0.8, 1.3);
-        if (L.cwalk) L.cwalk.timeScale = dir * BV.U.clamp(speed / 1.4, 0.6, 1.6);
+        // one gait phase for every moving clip: cycles per second = ground speed / blended stride
+        let sw = 0, stride = 0; for (const n in GAIT) if (L[n]) { sw += wL[n]; stride += wL[n] * GAIT[n].stride; }
+        stride = sw > 0.01 ? stride / sw : 1.2;
+        let cad = gSpeed / stride; if (crouching) cad = Math.min(cad, 1.0);   // a crouch-walk never runs at a silly cadence
+        gaitPh += (hipBack ? -1 : 1) * cad * dt; gaitPh -= Math.floor(gaitPh);
+        for (const n in GAIT) { const a = L[n]; if (!a) continue; const ph = gaitPh + GAIT[n].off; a.time = (ph - Math.floor(ph)) * a.getClip().duration; }
         if (firing) kick = Math.min(1, kick + dt * 30); else kick = Math.max(0, kick - dt * 9);
         if (st.reloading) relPh = Math.min(3, relPh + dt * 2.2); else relPh = Math.max(0, relPh - dt * 4);
         const tU = { aim: 0, up: 0, down: 0, shoot: 0, reload: 0, run: 0 };
@@ -159,6 +193,18 @@ BV.CharModels = (function () {
         if (U.reload && tU.reload && wU.reload < 0.05) U.reload.time = 0;
         for (const n in U) { if (!U[n]) continue; wU[n] += (tU[n] - wU[n]) * Math.min(1, dt * 14); U[n].setEffectiveWeight(wU[n] * (1 - wK) * (1 - wP)); }
         mixer.update(dt);
+        // hips turned toward the travel direction, the spine turned back so the chest, head and gun keep the aim
+        if (!hostage && bones.Hips && Math.abs(off) > 0.002 && wK < 0.5) {
+          twistBone(bones.Hips, _up, off);
+          twistBone(bones.Spine, _up, -off * 0.3); twistBone(bones.Spine1, _up, -off * 0.35); twistBone(bones.Spine2, _up, -off * 0.35);
+        }
+        // a slight bank into curves when running (the body leans toward the inside of the turn)
+        if (!hostage && st.moveYaw != null && moving && lastMoveYaw != null) {
+          const yr = BV.U.angDiff(lastMoveYaw, st.moveYaw) / Math.max(dt, 1e-3);
+          bank += (BV.U.clamp(yr * speed * 0.035, -0.16, 0.16) - bank) * Math.min(1, dt * 6);
+        } else bank *= Math.max(0, 1 - dt * 6);
+        lastMoveYaw = moving ? st.moveYaw : null;
+        if (Math.abs(bank) > 0.003 && bones.Spine) { _fw.set(-Math.sin(yaw), 0, -Math.cos(yaw)); twistBone(bones.Spine, _fw, -bank); }
         if (wP > 0.01) {   // lean over the charge
           if (bones.Spine) bones.Spine.rotation.x += 0.22 * wP;
           if (bones.Spine1) bones.Spine1.rotation.x += 0.26 * wP;
@@ -279,6 +325,7 @@ BV.CharModels = (function () {
         wK = 0; if (kneel) kneel.setEffectiveWeight(0); gunHolder.visible = true;
         for (const n in L) if (L[n]) { L[n].stop(); L[n].play(); wL[n] = n === 'idle' ? 1 : 0; L[n].setEffectiveWeight(wL[n]); }
         for (const n in U) if (U[n]) { U[n].stop(); U[n].play(); wU[n] = n === 'aim' ? 1 : 0; U[n].setEffectiveWeight(wU[n]); }
+        hipW = null; hipBack = false; turning = false; bank = 0; lastMoveYaw = null; gaitPh = Math.random();
         lodN = 0; lodAcc = 0; mixer.update(0.001);   // posed before the first render (never shown in the T-pose)
         shadow.scale.set(1, 1, 1);
       },

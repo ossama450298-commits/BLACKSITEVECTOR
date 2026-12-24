@@ -22,6 +22,8 @@ BV.Bot = class extends BV.Combatant {
     this.retreatUntil = 0; this.stuckT = 0; this.stuckN = 0; this.lastPos = new THREE.Vector3();
     this.wantMove = false; this.visible = null; this.grenadeT = 0; this.reactionBase = 0;
     this._v = new THREE.Vector3(); this._e = new THREE.Vector3(); this._t = new THREE.Vector3();
+    // v6.25 movement: gaze ahead along the route, occasional glances, a personal pace (±4 %)
+    this.gazeYaw = null; this.glanceT = 2 + Math.random() * 4; this.glanceOff = 0; this.glanceLeft = 0; this.pace = 0.96 + Math.random() * 0.08;
   }
 
   get D() { return this.game.diff; }
@@ -300,9 +302,31 @@ BV.Bot = class extends BV.Combatant {
     if (nn && Math.abs(nn.y - this.pos.y) < 0.3 && this.game.frame % 6 === this.id % 6 &&
         BV.Physics.los({ x: this.pos.x, y: this.pos.y + 0.6, z: this.pos.z }, { x: nn.x, y: nn.y + 0.6, z: nn.z }) &&
         BV.Physics.los({ x: this.pos.x, y: this.pos.y + 1.4, z: this.pos.z }, { x: nn.x, y: nn.y + 1.4, z: nn.z })) { this.pathIdx++; n = nn; }
-    out.set(n.x - this.pos.x, 0, n.z - this.pos.z);
+    // v6.25: head for a point 1.5 m ahead along the route instead of the node itself, so corners are rounded
+    // instead of walked as a node-to-node zigzag (only when that shortcut is clear at hip height)
+    let tx = n.x, tz = n.z;
+    const dn = Math.hypot(n.x - this.pos.x, n.z - this.pos.z), n2 = this.path[this.pathIdx + 1], LA = 1.5;
+    if (n2 && dn < LA && Math.abs(n2.y - this.pos.y) < 0.4) {
+      const sx = n2.x - n.x, sz = n2.z - n.z, sl = Math.hypot(sx, sz) || 1, k = Math.min(1, (LA - dn) / sl), cx = n.x + sx * k, cz = n.z + sz * k;
+      if (this._carrotOk === undefined || this.game.frame % 4 === this.id % 4)
+        this._carrotOk = BV.Physics.los({ x: this.pos.x, y: this.pos.y + 0.5, z: this.pos.z }, { x: cx, y: this.pos.y + 0.5, z: cz });
+      if (this._carrotOk) { tx = cx; tz = cz; }
+    }
+    out.set(tx - this.pos.x, 0, tz - this.pos.z);
     const l = out.length(); if (l > 0.001) out.multiplyScalar(1 / l);
     return true;
+  }
+  /* where to look while moving with no enemy in sight: ~5 m ahead along the route (pre-aims the next corner) */
+  gazeAhead() {
+    if (!this.path.length || this.pathIdx >= this.path.length) { this.gazeYaw = null; return; }
+    let px = this.pos.x, pz = this.pos.z, left = 5;
+    for (let i = this.pathIdx; i < this.path.length; i++) {
+      const n = this.path[i], d = Math.hypot(n.x - px, n.z - pz);
+      if (d >= left) { px += (n.x - px) * left / d; pz += (n.z - pz) * left / d; left = 0; break; }
+      left -= d; px = n.x; pz = n.z;
+    }
+    const dx = px - this.pos.x, dz = pz - this.pos.z;
+    this.gazeYaw = Math.hypot(dx, dz) > 0.8 ? Math.atan2(-dx, -dz) : null;
   }
 
   /* --------------------------- per-frame update --------------------------- */
@@ -320,6 +344,7 @@ BV.Bot = class extends BV.Combatant {
       this.thinkT = 0.085 + Math.random() * 0.03;   // ~10 Hz, de-synchronised between bots
       this.perceive();
       this.decide();
+      this.gazeAhead();
       if (g.time > this.repathT && this.goal) this.computePath();
     } else if (this.state === 'DEFEND' || this.planting || this.defusing) this.wantMove = this.goal ? !this.atGoal() : false;
     if (this.planting || this.defusing) this.wantMove = false;
@@ -344,7 +369,12 @@ BV.Bot = class extends BV.Combatant {
     } else if (!this.wantMove || !this.path.length) {
       tYaw = this.lookYaw;
     } else if (Math.hypot(this.vel.x, this.vel.z) > 0.5) {
-      tYaw = Math.atan2(-this.vel.x, -this.vel.z);
+      tYaw = this.gazeYaw != null ? this.gazeYaw : Math.atan2(-this.vel.x, -this.vel.z);
+      // now and then a quick check to one side (not while sprinting); the legs keep the route
+      if (!this.sprint) {
+        if (this.glanceLeft > 0) { this.glanceLeft -= dt; tYaw += this.glanceOff; }
+        else if ((this.glanceT -= dt) <= 0) { this.glanceT = 2.5 + Math.random() * 4; this.glanceLeft = 0.45 + Math.random() * 0.6; this.glanceOff = (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.5); }
+      }
     }
     const dyaw = BV.U.angDiff(this.yaw, tYaw), dpitch = tPitch - this.pitch;
     const k = Math.min(1, D.turn * dt * (tgt ? 1.0 : 0.6));
@@ -388,15 +418,18 @@ BV.Bot = class extends BV.Combatant {
 
     // ---------- movement ----------
     const move = this._v;
-    let speed = 4.6 * this.speedMul();
+    let speed = 4.6 * this.speedMul() * this.pace;
     this.wantCrouch = false; this.sprint = false;
     if (this.state === 'ATTACK' && tgt) {
       const dist = this.pos.distanceTo(tgt.pos);
       const ideal = W && W.def.cls === 'shotgun' ? 6 : W && W.def.cls === 'melee' ? 1 : W && W.def.cls === 'sniper' ? 30 : 14;
       this.strafeT -= dt;
       if (this.strafeT <= 0) {
-        this.strafeT = BV.U.rand(0.35, 0.95);
+        // v6.25: longer side-steps with an occasional short stop (was a 0.35–0.95 s ADAD jitter)
+        const was = this.strafe;
+        this.strafeT = BV.U.rand(0.55, 1.3);
         this.strafe = Math.random() < D.strafe ? (Math.random() < 0.5 ? -1 : 1) : 0;
+        if (was !== 0 && this.strafe === -was && Math.random() < 0.3) { this.strafe = 0; this.strafeT = BV.U.rand(0.2, 0.4); }
         if (this.game.diffName === 'HARD' && dist > 18 && W && W.def.cls !== 'shotgun' && Math.random() < 0.35) this.strafe = 0;
       }
       move.set(0, 0, 0);
@@ -410,7 +443,8 @@ BV.Bot = class extends BV.Combatant {
       this.steer(move); speed *= 1.1;
     } else {
       this.steer(move);
-      if (this.state === 'SEARCH') speed *= 0.8;
+      if (this.state === 'SEARCH') speed = Math.min(speed, 2.5);   // v6.25: clearing toward the last sighting at a walk, gun up
+      if (this.state === 'DEFEND' && this.goal && Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) < 4) speed = Math.min(speed, 2.1);   // settling into the hold
       if ((this.state === 'OBJECTIVE' || this.state === 'PATROL') && this.path.length - this.pathIdx > 3 && g.time - this.lastSeenTime > 3) { this.sprint = true; speed = 5.9 * this.speedMul(); }
       if (this.state === 'FLEE') { this.sprint = true; speed = 6.1 * this.speedMul(); }   // running from the charge
     }
@@ -425,7 +459,8 @@ BV.Bot = class extends BV.Combatant {
     if (ml > 1) { move.x /= ml; move.z /= ml; }
     if (this.crouch > 0.5) speed = 1.9;
     // accelerate toward desired velocity
-    const accel = this.onGround ? 14 : 2;
+    // v6.25: human ramps (about half a second to full run, quicker to stop; sharper in a firefight); was a 0.07 s snap
+    const accel = !this.onGround ? 2 : this.state === 'ATTACK' ? 11 : ml > 0.1 ? 6.5 : 9;
     this.vel.x += (move.x * speed - this.vel.x) * Math.min(1, accel * dt);
     this.vel.z += (move.z * speed - this.vel.z) * Math.min(1, accel * dt);
     g.applyCrouch(this, dt);
